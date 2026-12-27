@@ -1,6 +1,6 @@
 dependencies:
 - name: victoria-logs-collector
   repository: https://victoriametrics.github.io/helm-charts/
-  version: 0.3.11
-digest: sha256:b2351c223f11829d24ccc96b0c49de3c1717de8d473b3f29be2e0e02cea1b434
+  version: 0.3.12
+digest: sha256:e2e2b87b06c9bb31f05836fa38231c4d8aeeae48b7ea7bfed35e3a9c20376b37
 generated: "1970-01-01T00:00:00Z"
