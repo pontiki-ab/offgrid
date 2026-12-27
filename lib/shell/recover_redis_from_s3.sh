@@ -429,11 +429,11 @@ resync_from_seed() {
   say "waiting for the full resync to complete"
   for _ in $(seq 1 60); do
     link="$(kubectl -n "$NS" exec "$TARGET_POD" -c "$TARGET_CTR" -- redis-cli INFO replication 2> /dev/null | tr -d '\r')"
-    echo "$link" | grep -q 'master_link_status:up' \
-      && echo "$link" | grep -q 'master_sync_in_progress:0' && break
+    grep -q 'master_link_status:up' <<< "$link" \
+      && grep -q 'master_sync_in_progress:0' <<< "$link" && break
     sleep 2
   done
-  echo "$link" | grep -q 'master_link_status:up' || die "resync did not reach master_link_status:up. Inspect the target and the seed."
+  grep -q 'master_link_status:up' <<< "$link" || die "resync did not reach master_link_status:up. Inspect the target and the seed."
   ok "resync complete"
 }
 

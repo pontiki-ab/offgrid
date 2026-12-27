@@ -37,7 +37,7 @@ add_missing_helm_repos() {
   existing="$(helm repo list 2> /dev/null || true)"
   while read -r url; do
     [ -n "$url" ] || continue
-    printf '%s' "$existing" | grep -qF "$url" && continue
+    grep -qF "$url" <<< "$existing" && continue
     helm repo add "dep-$(printf '%s' "$url" | shasum | cut -c1-8)" "$url" > /dev/null 2>&1 \
       || warn "could not add helm repo ${url}. The chart that uses it can fail below."
   done < <(

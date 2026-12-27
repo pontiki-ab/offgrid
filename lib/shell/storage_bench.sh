@@ -202,7 +202,7 @@ pg_primary_node() { kb get pod "$(pg_primary "$1")" -o jsonpath='{.spec.nodeName
 mq_ready() { [ "$(kb get rabbitmqcluster "$1" \
   -o jsonpath='{.status.conditions[?(@.type=="AllReplicasReady")].status}' 2> /dev/null)" = "True" ]; }
 pod_done() { case "$(kb get pod "$1" -o jsonpath='{.status.phase}' 2> /dev/null)" in
-  Succeeded | Failed) return 0 ;; *) return 1 ;; esac }
+  Succeeded | Failed) return 0 ;; *) return 1 ;; esac; }
 
 wait_for() {
   local what="$1" secs="$2"
@@ -226,8 +226,8 @@ volume_settled() {
   cnt="$(replica_nodes "$pvc" | wc -l | tr -d ' ')"
   [ "$cnt" = "2" ] || return 1
   case "$want_local" in
-    yes) replica_nodes "$pvc" | grep -qx "$BENCH_NODE" ;;
-    no) ! replica_nodes "$pvc" | grep -qx "$BENCH_NODE" ;;
+    yes) grep -qx "$BENCH_NODE" < <(replica_nodes "$pvc") ;;
+    no) ! grep -qx "$BENCH_NODE" < <(replica_nodes "$pvc") ;;
     *) return 0 ;;
   esac
 }
@@ -280,9 +280,9 @@ import json,sys
 print(min((d["storageAvailable"]//2**30) for i in json.load(sys.stdin)["items"] for d in i["status"]["diskStatus"].values()))')"
   [ "$lhfree" -ge "$MIN_FREE_LONGHORN_GI" ] \
     && ok "Longhorn min free ${lhfree}Gi" || {
-    bad "Longhorn min free ${lhfree}Gi"
-    fails=1
-  }
+      bad "Longhorn min free ${lhfree}Gi"
+      fails=1
+    }
 
   # A running rebuild saturates the replication path under test.
   local degraded
@@ -305,9 +305,9 @@ print(min((d["storageAvailable"]//2**30) for i in json.load(sys.stdin)["items"] 
 
   [ "$(kubectl -n "$RABBIT_NS" get rabbitmqcluster rabbitmq -o jsonpath='{.status.conditions[?(@.type=="AllReplicasReady")].status}')" = "True" ] \
     && ok "live RabbitMQ AllReplicasReady" || {
-    bad "live RabbitMQ not AllReplicasReady"
-    fails=1
-  }
+      bad "live RabbitMQ not AllReplicasReady"
+      fails=1
+    }
 
   local syncing
   syncing="$(kubectl -n argocd get applications.argoproj.io -o json 2> /dev/null \
@@ -887,7 +887,7 @@ do_run() {
   pick_nodes # before the classes, because the tag goes on every node except the bench node
   # pgsync uses the shipped class, so it needs no bench class and no replica tag.
   case "$WORKLOADS" in pgsync) say "skipping the bench StorageClasses. pgsync uses the shipped class." ;;
-  *) setup_classes ;;
+    *) setup_classes ;;
   esac
   setup_support
 
@@ -1172,7 +1172,7 @@ while [ $# -gt 0 ]; do
     --workload)
       WORKLOADS="$2"
       case "$WORKLOADS" in fio | pgbench | amqp | pgsync | all) ;;
-      *) die "unknown --workload '${WORKLOADS}'. The run would do nothing." ;;
+        *) die "unknown --workload '${WORKLOADS}'. The run would do nothing." ;;
       esac
       shift 2
       ;;

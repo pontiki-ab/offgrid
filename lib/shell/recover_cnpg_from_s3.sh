@@ -249,7 +249,7 @@ check_s3_catalog() {
   prefix="${prefix%/}/${SERVER}/base/"
   say "Base backups in the catalog at ${prefix}"
   export_deploy_aws_creds
-  if aws s3 ls "$prefix" 2> /dev/null | grep -q .; then
+  if grep -q . < <(aws s3 ls "$prefix" 2> /dev/null); then
     aws s3 ls "$prefix" | sed 's/^/    /'
     ok "at least one base backup is in S3"
     RECOVERABLE="yes"
@@ -368,7 +368,7 @@ resolve_state() {
   git -C "$REPO_ROOT" diff --quiet -- "$VALUES" 2> /dev/null || DIRTY="yes"
   LIVE_CREATED="$(kubectl -n "$NS" get cluster.postgresql.cnpg.io "$SOURCE" -o jsonpath='{.metadata.creationTimestamp}' 2> /dev/null)"
   ENABLED_AT="$(TZ=UTC git -C "$REPO_ROOT" log -1 --format=%cd --date=format-local:'%Y-%m-%dT%H:%M:%SZ' -- "$VALUES" 2> /dev/null)"
-  kubectl -n "$NS" get job -l "cnpg.io/cluster=${SOURCE}" -o name 2> /dev/null | grep -q -- '-full-recovery' && RECOVERED="yes"
+  grep -q -- '-full-recovery' < <(kubectl -n "$NS" get job -l "cnpg.io/cluster=${SOURCE}" -o name 2> /dev/null) && RECOVERED="yes"
   [ -n "$LIVE_CREATED" ] && [ -n "$ENABLED_AT" ] && [[ "$LIVE_CREATED" > "$ENABLED_AT" ]] && RECOVERED="yes"
 
   say "State"

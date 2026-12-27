@@ -32,7 +32,7 @@ wait_for_controller() {
   local deadline
   say "waiting for the sealed-secrets controller in ns/${NS} (up to ${WAIT}s)"
   deadline=$(($(date +%s) + WAIT))
-  until kubectl get pods -n "$NS" -l "$CONTROLLER_LABEL" 2> /dev/null | grep -q ' Running'; do
+  until grep -q ' Running' < <(kubectl get pods -n "$NS" -l "$CONTROLLER_LABEL" 2> /dev/null); do
     if [ "$(date +%s)" -ge "$deadline" ]; then
       bad "controller not Running after ${WAIT}s. Is ArgoCD past wave 2? Check: kubectl -n ${NS} get pods"
       summary

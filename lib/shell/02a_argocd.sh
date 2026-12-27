@@ -123,7 +123,7 @@ seed_git_credential() {
     return 0
   fi
   # GitHub ignores the username, but Basic Auth needs a non-empty one. Change it for a remote that uses it.
-  if kubectl -n "$NS" apply -f - > /dev/null 2>&1 << EOF; then
+  if kubectl -n "$NS" apply -f - > /dev/null 2>&1 << EOF
 apiVersion: v1
 kind: Secret
 metadata:
@@ -138,6 +138,7 @@ stringData:
   password: ${ARGOCD_GITHUB_PAT_SECRET}
   forceHttpBasicAuth: "true"
 EOF
+  then
     ok "repository credential applied for ${REPO_URL}"
   else
     bad "could not seed repository credential"
