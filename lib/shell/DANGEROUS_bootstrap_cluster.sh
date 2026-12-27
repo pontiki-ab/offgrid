@@ -84,8 +84,8 @@ wait_for_sealed_secrets_controller() {
   step "waiting up to ${CONTROLLER_WAIT}s for the wave-2 sealed-secrets controller"
   use_kubeconfig
   deadline=$(($(date +%s) + CONTROLLER_WAIT))
-  until kubectl get pods -n "$SS_CONTROLLER_NS" -l "$SS_POD_SELECTOR" \
-    -o jsonpath='{.items[*].status.conditions[?(@.type=="Ready")].status}' 2> /dev/null | grep -q True; do
+  until grep -q True < <(kubectl get pods -n "$SS_CONTROLLER_NS" -l "$SS_POD_SELECTOR" \
+    -o jsonpath='{.items[*].status.conditions[?(@.type=="Ready")].status}' 2> /dev/null); do
     [ "$(date +%s)" -lt "$deadline" ] || die "sealed-secrets controller not Ready within ${CONTROLLER_WAIT}s. Check: kubectl -n ${SS_CONTROLLER_NS} get pods. The cluster is up. When the controller is Ready, run 04_google_sso and 02b_argocd_webhook by hand, commit and push, then run 03_backup_sealed_secrets_key.sh."
     printf '.'
     sleep 10

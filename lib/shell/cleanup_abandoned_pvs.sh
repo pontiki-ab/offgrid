@@ -104,9 +104,9 @@ for row in "${SELECTED[@]}"; do
   if has_volume "$name"; then
     kubectl -n longhorn-system delete volumes.longhorn.io "$name" --wait=false > /dev/null 2>&1 \
       && echo "  longhorn volume deleted" || {
-      warn "longhorn volume delete failed"
-      FAILED="${FAILED} ${name}(volume)"
-    }
+        warn "longhorn volume delete failed"
+        FAILED="${FAILED} ${name}(volume)"
+      }
   fi
   bv="$(backupvolumes_for "$name" | tr '\n' ' ')"
   [ -n "${bv// /}" ] && echo "  S3 backup kept: ${bv% }"

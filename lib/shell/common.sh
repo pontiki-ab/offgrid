@@ -200,7 +200,7 @@ ys_set_each() {
 }
 
 # Callers pass both `true` and `1`. A prompt in an unattended run gets no stdin and aborts.
-assume_yes() { case "${ASSUME_YES:-}" in true | 1 | yes | YES) return 0 ;; *) return 1 ;; esac }
+assume_yes() { case "${ASSUME_YES:-}" in true | 1 | yes | YES) return 0 ;; *) return 1 ;; esac; }
 
 confirm() {
   assume_yes && return 0
