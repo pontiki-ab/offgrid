@@ -10,8 +10,6 @@ metadata:
 spec:
   # Opts out of 02_reloader. A restart stops log intake and reattaches the RWO volume.
   podMetadata:
-    labels:
-      longhorn-replica-affinity/enabled: "true"
     annotations:
       reloader.stakater.com/auto: "false"
   retentionPeriod: {{ .Values.vlsingle.retentionPeriod | quote }}

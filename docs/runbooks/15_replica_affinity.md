@@ -11,14 +11,14 @@ Why the webhook exists: [../15_replica_affinity.md](../15_replica_affinity.md).
    | plain Deployment | `spec.template.metadata.labels` |
    | CNPG (`lib/helm/pg-cluster`) | `Cluster.spec.inheritedMetadata.labels` |
    | RabbitMQ | `RabbitmqCluster.spec.override.statefulSet.spec.template.metadata.labels` |
-   | OpsTree Redis (`lib/helm/redis-instance`) | the CR's pod label field |
    | VictoriaMetrics | `spec.podMetadata.labels` |
 
 2. Recreate the pod, or wait for a normal restart. `spec.affinity` is immutable, so a running pod keeps its old
    placement.
 
-Label a workload even when it can never move, such as a pod pinned by a device-plugin resource. The reconciler
-then copies a replica to that node once, capped by `maxMoveBytes`.
+Label a workload only when its volume IO matters. [../15_replica_affinity.md](../15_replica_affinity.md), section
+Decisions, says which do. A labelled pod that can never move, such as one pinned by a device-plugin resource, gets a
+replica copied to its node once, capped by `maxMoveBytes`.
 
 ## Verify
 
@@ -47,8 +47,9 @@ then copies a replica to that node once, capped by `maxMoveBytes`.
    kubectl -n longhorn-replica-affinity scale deploy longhorn-replica-affinity-webhook --replicas=2
    ```
 
-4. Read the locality ratio in Grafana: `sum(lra_volume_local) / count(lra_volume_local)`. The `access_mode`
-   label separates RWX volumes, which report the share-manager hop.
+4. List the volumes that are not local to their pod: `sum by (exported_namespace, pvc) (lra_volume_local == 0)`.
+   The metric counts every attached volume, labelled or not, so expect misses for unlabelled pods. The
+   `access_mode` label separates RWX volumes, which report the share-manager hop.
 
 ## Locality stopped working
 

@@ -22,6 +22,11 @@ How to opt a workload in and check it: [runbooks/15_replica_affinity.md](runbook
 
 - **Opt-in by label, soft preference.** The webhook uses `weight: 30`, below a workload's own weight-100
   affinity, so a workload's own placement still wins.
+- **Label only workloads whose volume IO matters.** Every label pulls a pod toward 2 nodes, so labelled pods
+  crowd onto the same nodes. Postgres, RabbitMQ and VictoriaMetrics carry the label. RabbitMQ's publish-confirm
+  p99 drops by 31% with a local replica, see [05_storage.md](05_storage.md). Redis, ntfy, VictoriaLogs and the
+  vmagent queue do not. Redis writes to disk in a background thread, and the others peak below 1 MB/s.
+  An app's config or SQLite volume at that rate does not need the label either.
 - **Fail open.** With the webhook down, pods schedule as if it did not exist. Placement degrades, nothing breaks.
 - **No descheduler.** Existing pods move into place as they restart for normal reasons. A descheduler would
   restart Postgres primaries on its own decision.
