@@ -21,7 +21,6 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: ntfy
-        longhorn-replica-affinity/enabled: "true"
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum | quote }}
     spec:

@@ -15,7 +15,6 @@ metadata:
   {{- end }}
   labels:
     {{- include "redis-instance.labels" . | nindent 4 }}
-    longhorn-replica-affinity/enabled: "true"
     {{- if .Values.persistence }}
     redis-backup.offgrid/enabled: "true"   # the central 07_redis_backup job finds durable instances by this label
     {{- end }}

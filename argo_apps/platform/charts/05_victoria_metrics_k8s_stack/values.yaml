@@ -53,7 +53,7 @@ victoria-metrics-k8s-stack:
     spec:
       # Opts out of 02_reloader. The operator rewrites vmagent's scrape config Secret whenever any scrape target
       # changes, and vmagent reloads it without a restart. With Reloader, every platform sync would restart it.
-      podMetadata: {labels: {longhorn-replica-affinity/enabled: "true"}, annotations: {reloader.stakater.com/auto: "false"}}
+      podMetadata: {annotations: {reloader.stakater.com/auto: "false"}}
       revisionHistoryLimitCount: 0
       # Scrape every VM scrape object in every namespace, including converted ServiceMonitors, whatever the labels.
       selectAllByDefault: true

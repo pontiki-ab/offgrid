@@ -42,44 +42,6 @@ groups:
               conditions:
                 - type: query
                   evaluator: {type: gt, params: [0]}
-      # Fires slowly on purpose. Pods move only on restart, so this tracks a trend, not an event.
-      - uid: lra-locality-low
-        title: Most Longhorn volumes are not local to their pod
-        condition: C
-        for: 6h
-        labels: {severity: warning}
-        annotations:
-          summary: 'Only {{ printf "%.0f" $values.B.Value }}% of attached volumes have a replica on their own node'
-          description: |
-            - for each miss, reads and writes cross the 1GbE network for the life of that pod
-            - a labelled workload converges on its next restart. An unlabelled one never does
-            - which ones: sum by (namespace, pvc) (lra_volume_local == 0)
-            - opt a workload in with the pod label longhorn-replica-affinity/enabled=true
-        noDataState: OK
-        execErrState: KeepLast
-        data:
-          - refId: A
-            relativeTimeRange: {from: 3600, to: 0}
-            datasourceUid: VictoriaMetrics
-            model:
-              refId: A
-              instant: true
-              expr: '100 * sum(lra_volume_local) / count(lra_volume_local)'
-          - refId: B
-            relativeTimeRange: {from: 3600, to: 0}
-            datasourceUid: __expr__
-            model: {refId: B, type: reduce, expression: A, reducer: last, datasource: {type: __expr__, uid: __expr__}}
-          - refId: C
-            relativeTimeRange: {from: 3600, to: 0}
-            datasourceUid: __expr__
-            model:
-              refId: C
-              type: threshold
-              expression: B
-              datasource: {type: __expr__, uid: __expr__}
-              conditions:
-                - type: query
-                  evaluator: {type: lt, params: [60]}
       - uid: lra-unfixable
         title: Longhorn volume stuck off its data
         condition: C
