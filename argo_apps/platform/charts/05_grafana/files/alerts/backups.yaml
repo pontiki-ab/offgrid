@@ -17,10 +17,9 @@ groups:
         annotations:
           summary: 'Redis backup {{ $labels.namespace }}/{{ $labels.cronjob }} has no success in more than 36h'
           description: |
-            - the CronJob may be suspended or may never schedule
-            - check: kubectl -n {{ $labels.namespace }} get cronjob {{ $labels.cronjob }}
+            - suspended or never schedules: kubectl -n {{ $labels.namespace }} get cronjob {{ $labels.cronjob }}
             - last runs: kubectl -n {{ $labels.namespace }} get jobs --sort-by=.metadata.creationTimestamp
-            - run it now: kubectl -n {{ $labels.namespace }} create job --from=cronjob/{{ $labels.cronjob }} {{ $labels.cronjob }}-manual
+            - run now: kubectl -n {{ $labels.namespace }} create job --from=cronjob/{{ $labels.cronjob }} {{ $labels.cronjob }}-manual
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -54,11 +53,11 @@ groups:
         annotations:
           summary: 'Longhorn backup of {{ if $labels.pvc }}PVC {{ $labels.pvc_namespace }}/{{ $labels.pvc }}{{ else }}volume {{ $labels.volume }}{{ end }} failed'
           description: |
-            - the last backup is in Error state, so this PVC gets no new restore point
-            - Longhorn volume: {{ $labels.volume }}
-            - list: kubectl -n longhorn-system get backups.longhorn.io -l backup-volume={{ $labels.volume }}
+            - impact: no new restore point
+            - volume: {{ $labels.volume }}
+            - kubectl -n longhorn-system get backups.longhorn.io -l backup-volume={{ $labels.volume }}
             - target: kubectl -n longhorn-system get backuptargets.longhorn.io default -o yaml
-            - fix the S3 credentials or the network path. The next recurring backup retries
+            - usual causes: S3 credentials, the network path. The next recurring backup retries
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -96,12 +95,12 @@ groups:
         annotations:
           summary: 'Longhorn {{ if $labels.pvc }}PVC {{ $labels.pvc_namespace }}/{{ $labels.pvc }}{{ else }}volume {{ $labels.volume }}{{ end }} has no successful backup in more than 48h'
           description: |
-            - a stopped RecurringJob emits no Error, so this is the only signal
-            - Longhorn volume: {{ $labels.volume }}
+            - a stopped RecurringJob emits no Error. This alert is the only signal
+            - volume: {{ $labels.volume }}
             - schedules: kubectl -n longhorn-system get recurringjobs.longhorn.io,cronjobs
-            - volume groups: kubectl -n longhorn-system get volumes.longhorn.io {{ $labels.volume }} --show-labels
+            - groups of the volume: kubectl -n longhorn-system get volumes.longhorn.io {{ $labels.volume }} --show-labels
             - target: kubectl -n longhorn-system get backuptargets.longhorn.io default -o yaml
-            - fix the schedule or the target, then take a backup in the Longhorn UI
+            - after the fix, take a backup in the Longhorn UI
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -137,10 +136,9 @@ groups:
         annotations:
           summary: 'VictoriaMetrics or VictoriaLogs backup {{ $labels.namespace }}/{{ $labels.cronjob }} has no success in more than 36h'
           description: |
-            - the CronJob may be suspended or may never schedule
-            - check: kubectl -n {{ $labels.namespace }} get cronjob {{ $labels.cronjob }}
+            - suspended or never schedules: kubectl -n {{ $labels.namespace }} get cronjob {{ $labels.cronjob }}
             - last runs: kubectl -n {{ $labels.namespace }} get jobs --sort-by=.metadata.creationTimestamp
-            - run it now: kubectl -n {{ $labels.namespace }} create job --from=cronjob/{{ $labels.cronjob }} {{ $labels.cronjob }}-manual
+            - run now: kubectl -n {{ $labels.namespace }} create job --from=cronjob/{{ $labels.cronjob }} {{ $labels.cronjob }}-manual
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -176,11 +174,12 @@ groups:
         annotations:
           summary: 'CNPG {{ $labels.namespace }}/{{ $labels.pod }} fails to archive WAL to S3'
           description: |
-            - WAL segments pile up on {{ $labels.namespace }}/{{ $labels.pod }} and do not reach S3
-            - pg_wal grows until the volume fills and the primary goes read-only
-            - check the barman-cloud sidecar logs, the S3 credentials and the bucket
-            - sidecar logs: kubectl -n {{ $labels.namespace }} logs {{ $labels.pod }} -c plugin-barman-cloud
-            - fix the credentials or the bucket. Archiving resumes by itself
+            - no WAL reached S3 for 10 to 15 min. A full pg_wal makes the primary read-only. Watch the use of PVC {{ $labels.pod }}
+            - error: kubectl -n {{ $labels.namespace }} logs {{ $labels.pod }} -c plugin-barman-cloud --tail=50
+            - usual causes: no internet, S3 credentials, the bucket. Archiving resumes by itself after the fix
+            - no internet: other clusters and the ingress probes alert too
+            - real: cnpg_pg_stat_archiver_failed_count rises, or cnpg_pg_stat_archiver_archived_count stays flat
+            - false positive: the log shows "Archived WAL file" about once a second. A backlog after a bulk write drains by itself
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -216,10 +215,9 @@ groups:
         annotations:
           summary: 'CNPG {{ $labels.res_namespace }}/{{ $labels.res_cluster }} has no base backup newer than 36h'
           description: |
-            - check: kubectl -n {{ $labels.res_namespace }} get objectstore {{ $labels.res_cluster }}-backups -o yaml
-            - the times are under status.serverRecoveryWindow. The plugin creates no Backup CRs to list
-            - read the barman-cloud sidecar logs on the standby
-            - to force a base backup, apply a Backup CR with method plugin for this cluster
+            - base backup times: kubectl -n {{ $labels.res_namespace }} get objectstore {{ $labels.res_cluster }}-backups -o yaml, under status.serverRecoveryWindow. There are no Backup CRs to list
+            - logs: the barman-cloud sidecar on the standby
+            - force a base backup: apply a Backup CR with method plugin
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -258,11 +256,11 @@ groups:
         annotations:
           summary: 'Redis {{ $labels.res_namespace }}/{{ $labels.res_redis }} has no usable dump in S3'
           description: |
-            - durable Redis {{ $labels.res_namespace }}/{{ $labels.res_redis }} has no non-empty dump, so you cannot restore it
-            - the nightly job may not find it, or its dump is empty. The job exits 0 in both cases
-            - check that the job finds it: kubectl get redis -A -l redis-backup.offgrid/enabled=true
-            - check what was recorded: kubectl -n redis-backup get cm redis-backup-status -o yaml
-            - check S3: aws s3 ls s3://<bucket>/redis/{{ $labels.res_namespace }}/{{ $labels.res_redis }}/
+            - impact: it cannot be restored
+            - the nightly job exits 0 when it skips the instance or writes an empty dump
+            - selected: kubectl get redis -A -l redis-backup.offgrid/enabled=true
+            - recorded: kubectl -n redis-backup get cm redis-backup-status -o yaml
+            - S3: aws s3 ls s3://<bucket>/redis/{{ $labels.res_namespace }}/{{ $labels.res_redis }}/
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -300,10 +298,10 @@ groups:
         annotations:
           summary: 'CNPG {{ $labels.res_namespace }}/{{ $labels.res_cluster }} has no recovery point in its object store'
           description: |
-            - WAL archiving may still look OK. WAL alone gives no recovery point
-            - check the path it writes to: kubectl -n {{ $labels.res_namespace }} get objectstore {{ $labels.res_cluster }}-backups -o jsonpath='{.spec.configuration.destinationPath}{"\n"}{.status.serverRecoveryWindow}'
-            - expected right after a major version bump. The prefix becomes <cluster>-pg<major> and holds only WAL until the next base backup
-            - to force a base backup, apply a Backup CR with method plugin for this cluster. Then check the recovery window again
+            - WAL archiving can look OK. WAL alone gives no recovery point
+            - kubectl -n {{ $labels.res_namespace }} get objectstore {{ $labels.res_cluster }}-backups -o jsonpath='{.spec.configuration.destinationPath}{"\n"}{.status.serverRecoveryWindow}'
+            - expected right after a major version bump. The new prefix <cluster>-pg<major> holds only WAL until the next base backup
+            - force a base backup: apply a Backup CR with method plugin, then check the recovery window again
         noDataState: OK
         execErrState: KeepLast
         data:

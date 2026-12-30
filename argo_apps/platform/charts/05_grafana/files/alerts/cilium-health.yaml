@@ -17,10 +17,11 @@ groups:
         annotations:
           summary: 'Cilium agent missing on node {{ $labels.node }}'
           description: |
-            - pods on {{ $labels.node }} lose networking
-            - check: kubectl -n kube-system get pods -l k8s-app=cilium -o wide --field-selector spec.nodeName={{ $labels.node }}
-            - logs: kubectl -n kube-system logs <pod> -c cilium-agent
-            - delete a stuck pod. The DaemonSet recreates it
+            - impact: pods on {{ $labels.node }} lose networking
+            - follows Node NotReady on the same node. Fix the node first
+            - kubectl -n kube-system get pods -l k8s-app=cilium -o wide --field-selector spec.nodeName={{ $labels.node }}
+            - kubectl -n kube-system logs <pod> -c cilium-agent
+            - stuck pod: delete it. The DaemonSet recreates it
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -55,8 +56,8 @@ groups:
         annotations:
           summary: 'Cilium BPF map {{ $labels.map_name }} above 80% full'
           description: |
-            - BPF map {{ $labels.map_name }} is more than 80% full. New endpoints, policies and connections start to fail
-            - check: kubectl -n kube-system exec ds/cilium -- cilium bpf metrics list
+            - impact: new endpoints, policies and connections start to fail
+            - kubectl -n kube-system exec ds/cilium -- cilium bpf metrics list
             - fix: larger map sizes, or fewer endpoints and policies
         noDataState: OK
         execErrState: KeepLast
@@ -91,9 +92,9 @@ groups:
         annotations:
           summary: 'Cilium reports {{ printf "%.0f" $values.B.Value }} unreachable peer nodes'
           description: |
-            - a cilium-agent cannot reach peer nodes, so pod and service traffic between nodes breaks
-            - check: kubectl -n kube-system exec ds/cilium -- cilium status --verbose
-            - check node health and the tunnels between nodes
+            - impact: pod and service traffic between nodes breaks
+            - while Node NotReady fires, that node is probably the peer. Fix it first
+            - kubectl -n kube-system exec ds/cilium -- cilium status --verbose
         noDataState: OK
         execErrState: KeepLast
         data:

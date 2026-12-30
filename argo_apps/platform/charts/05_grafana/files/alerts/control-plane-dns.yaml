@@ -16,10 +16,9 @@ groups:
         annotations:
           summary: 'kube-apiserver returns 5xx for more than 5% of requests'
           description: |
-            - API calls, controllers and kubectl fail
-            - check: kubectl get --raw /healthz?verbose
-            - read the apiserver static pod logs on the control-plane nodes
-            - logs: kubectl -n kube-system logs -l k8s-app=kube-apiserver --tail=50
+            - impact: API calls, controllers and kubectl fail
+            - kubectl get --raw /healthz?verbose
+            - kubectl -n kube-system logs -l k8s-app=kube-apiserver --tail=50
             - check etcd health and the load on the control-plane nodes
         noDataState: OK
         execErrState: KeepLast
@@ -57,9 +56,9 @@ groups:
         annotations:
           summary: 'kube-apiserver on {{ $labels.instance }} spends over 45% of its CPU on garbage collection'
           description: |
-            - the apiserver's memory need is close to its GOMEMLIMIT. A burst of requests can start nonstop GC
-            - check: go_memory_classes_profiling_buckets_bytes and go_memory_classes_heap_objects_bytes for the instance
-            - short term: restart that apiserver. Long term: raise the apiserver GOMEMLIMIT in the node config
+            - the memory need is close to GOMEMLIMIT. A burst of requests can start nonstop GC
+            - check go_memory_classes_profiling_buckets_bytes and go_memory_classes_heap_objects_bytes for the instance
+            - short term: restart that apiserver. Long term: raise GOMEMLIMIT in the node config
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -98,10 +97,10 @@ groups:
         annotations:
           summary: 'Fewer than 2 CoreDNS replicas are up'
           description: |
-            - cluster DNS resolution is at risk
-            - check: kubectl -n kube-system get pods -l k8s-app=kube-dns
-            - logs: kubectl -n kube-system logs -l k8s-app=kube-dns
-            - restart stuck pods: kubectl -n kube-system rollout restart deploy/coredns
+            - impact: cluster DNS is at risk
+            - kubectl -n kube-system get pods -l k8s-app=kube-dns
+            - kubectl -n kube-system logs -l k8s-app=kube-dns
+            - stuck: kubectl -n kube-system rollout restart deploy/coredns
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -135,8 +134,7 @@ groups:
         annotations:
           summary: 'CoreDNS returns SERVFAIL for more than 2% of queries'
           description: |
-            - lookups fail across the cluster
-            - check: kubectl -n kube-system logs -l k8s-app=kube-dns
+            - kubectl -n kube-system logs -l k8s-app=kube-dns
             - check the upstream resolvers and the network policy that lets pods reach CoreDNS
         noDataState: OK
         execErrState: KeepLast

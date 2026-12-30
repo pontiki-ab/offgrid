@@ -18,10 +18,12 @@ groups:
         annotations:
           summary: 'Grafana cannot query VictoriaMetrics'
           description: |
-            - vmsingle is unreachable or scraping has stopped, so no other alert can fire or clear
-            - pods: kubectl -n monitoring get pods,pvc
-            - logs: kubectl -n monitoring logs deploy/vmsingle-victoria-metrics-k8s-stack
-            - a node drain moves vmsingle in about 3 minutes, so this outage is longer than a normal move
+            - impact: no other alert can fire or clear
+            - kubectl -n monitoring get pods,pvc
+            - kubectl -n monitoring logs deploy/vmsingle-victoria-metrics-k8s-stack. Add --previous for a crash loop
+            - a node drain moves vmsingle in about 3 min, so this is longer than a move
+            - "cannot parse ... parts.json": files broken by an unclean node restart. Read the VictoriaMetrics troubleshooting docs before you delete data
+            - after recovery, rules with noDataState OK resolve for a minute. Real faults fire again
         noDataState: Alerting
         execErrState: Alerting
         data:
@@ -57,8 +59,8 @@ groups:
           summary: 'vmsingle free disk is close to its reserved limit'
           description: |
             - vmsingle stops accepting metrics at the limit
-            - check: kubectl -n monitoring get pvc, then df on the vmsingle volume
-            - grow the vmsingle PVC or lower retention
+            - kubectl -n monitoring get pvc, then df on the vmsingle volume
+            - fix: grow the PVC or lower retention
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -93,10 +95,9 @@ groups:
         annotations:
           summary: 'vmagent drops samples on remote-write'
           description: |
-            - metrics are lost. Usually vmsingle rejects them or the queue is full
-            - check: kubectl -n monitoring logs sts/vmagent-victoria-metrics-k8s-stack -c vmagent
-            - check vmsingle health and free disk
-            - fix vmsingle first. vmagent then drains its queue
+            - usually vmsingle rejects them, or the queue is full
+            - kubectl -n monitoring logs sts/vmagent-victoria-metrics-k8s-stack -c vmagent
+            - fix vmsingle first: health, free disk. vmagent then drains its queue
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -130,9 +131,8 @@ groups:
         annotations:
           summary: 'VictoriaLogs reports internal errors in ingestion or storage'
           description: |
-            - check: kubectl -n monitoring logs deploy/vlsingle-victoria-logs
-            - check that its PVC has free space and is writable
-            - grow the PVC if it is full
+            - kubectl -n monitoring logs deploy/vlsingle-victoria-logs
+            - check that its PVC is writable and not full. Grow it if full
         noDataState: OK
         execErrState: KeepLast
         data:

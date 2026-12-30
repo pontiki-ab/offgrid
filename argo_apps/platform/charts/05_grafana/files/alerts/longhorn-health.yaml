@@ -17,10 +17,10 @@ groups:
         annotations:
           summary: 'Longhorn reports no metrics'
           description: |
-            - the manager is down or not scraped, so no storage alert can fire
-            - check pods: kubectl -n longhorn-system get pods -l app=longhorn-manager
-            - check the ServiceMonitor scrape target on the vmagent targets page
-            - restart stuck pods: kubectl -n longhorn-system rollout restart ds/longhorn-manager
+            - impact: no storage alert can fire
+            - kubectl -n longhorn-system get pods -l app=longhorn-manager
+            - check the scrape target on the vmagent targets page
+            - stuck: kubectl -n longhorn-system rollout restart ds/longhorn-manager
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -55,9 +55,9 @@ groups:
         annotations:
           summary: 'Longhorn node {{ $labels.node }} is not ready'
           description: |
-            - node {{ $labels.node }} cannot host replicas. Likely causes: the disk mount, kernel modules, or multipathd
-            - check: kubectl -n longhorn-system get nodes.longhorn.io {{ $labels.node }} -o yaml
-            - check that the Longhorn data path is mounted on that node, and that iscsi and multipathd run
+            - impact: the node cannot host replicas
+            - kubectl -n longhorn-system get nodes.longhorn.io {{ $labels.node }} -o yaml
+            - likely causes: the Longhorn data path is not mounted, kernel modules, iscsi or multipathd
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -93,11 +93,10 @@ groups:
         annotations:
           summary: 'Longhorn disk on node {{ $labels.node }} is not ready'
           description: |
-            - Longhorn rejects disk {{ $labels.disk }} on {{ $labels.node }}. It holds no replicas and takes none
-            - the node can still report Ready, so check the disk conditions: kubectl -n longhorn-system get nodes.longhorn.io {{ $labels.node }} -o yaml
-            - DiskFilesystemChanged with "record diskUUID doesn't match" means someone replaced or reflashed that node.
-              The CR still records the old filesystem. Reset it: make reconcile-storage NODE={{ $labels.node }}
-            - otherwise check the Longhorn data path mount, and iscsi and multipathd on that node
+            - disk {{ $labels.disk }} holds no replicas and takes none. The node can still be Ready
+            - conditions: kubectl -n longhorn-system get nodes.longhorn.io {{ $labels.node }} -o yaml
+            - DiskFilesystemChanged with "record diskUUID doesn't match": the node was replaced or reflashed. Fix: make reconcile-storage NODE={{ $labels.node }}
+            - else: the data path mount, iscsi, multipathd
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -132,10 +131,10 @@ groups:
         annotations:
           summary: 'Longhorn disk on node {{ $labels.node }} is unschedulable'
           description: |
-            - new volumes and replica rebuilds fail on disk {{ $labels.disk }}
-            - if disk-not-ready fired for the same disk, that is the cause. Fix that and ignore this alert
-            - otherwise the disk is full or above storage-reserved. Check the Node page in the Longhorn UI
-            - free space or raise the disk's storage-reserved: kubectl -n longhorn-system get nodes.longhorn.io {{ $labels.node }} -o yaml
+            - impact: new volumes and replica rebuilds fail on disk {{ $labels.disk }}
+            - disk-not-ready fires for the same disk: fix that, ignore this
+            - else the disk is full or above storage-reserved: kubectl -n longhorn-system get nodes.longhorn.io {{ $labels.node }} -o yaml
+            - fix: free space, or lower the disk's storageReserved
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -171,9 +170,9 @@ groups:
         annotations:
           summary: 'Longhorn storage on node {{ $labels.node }} is more than 85% used'
           description: |
-            - a full disk blocks replica rebuilds after a node loss
-            - check usage per disk on the Node page of the Longhorn UI, or in nodes.longhorn.io {{ $labels.node }}
-            - delete volumes or snapshots, or add disk capacity on that node
+            - impact: a full disk blocks replica rebuilds after a node loss
+            - per disk: the Node page of the Longhorn UI, or nodes.longhorn.io {{ $labels.node }}
+            - fix: delete volumes or snapshots, or add capacity
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -207,11 +206,10 @@ groups:
         annotations:
           summary: 'Longhorn {{ if $labels.pvc }}PVC {{ $labels.pvc_namespace }}/{{ $labels.pvc }}{{ else }}volume {{ $labels.volume }}{{ end }} is degraded'
           description: |
-            - the volume stays available with less redundancy
-            - Longhorn volume: {{ $labels.volume }}
-            - check: kubectl -n longhorn-system get volumes.longhorn.io {{ $labels.volume }} -o yaml
-            - find the failed replica on the Volume page of the Longhorn UI, then check its node and disk
-            - it usually heals once a schedulable disk is available. Watch it rebuild
+            - available, with less redundancy. Usually heals once a schedulable disk exists
+            - volume: {{ $labels.volume }}
+            - replicas: kubectl -n longhorn-system get replicas.longhorn.io -l longhornvolume={{ $labels.volume }} -o wide. A stopped replica on a NotReady node waits for that node
+            - kubectl -n longhorn-system get volumes.longhorn.io {{ $labels.volume }} -o yaml
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -245,11 +243,12 @@ groups:
         annotations:
           summary: 'Longhorn {{ if $labels.pvc }}PVC {{ $labels.pvc_namespace }}/{{ $labels.pvc }}{{ else }}volume {{ $labels.volume }}{{ end }} is faulted'
           description: |
-            - no replica is healthy, so I/O fails and data is at risk
-            - Longhorn volume: {{ $labels.volume }}
-            - check now: kubectl -n longhorn-system get volumes.longhorn.io {{ $labels.volume }} -o yaml
-            - check the node and disk of every replica in the Longhorn UI. Bring a node back to recover. Do not delete replicas
-            - if you cannot recover it, restore from a backup or snapshot
+            - impact: no healthy replica, so I/O fails and data is at risk
+            - volume: {{ $labels.volume }}
+            - kubectl -n longhorn-system get volumes.longhorn.io {{ $labels.volume }} -o yaml
+            - replicas: kubectl -n longhorn-system get replicas.longhorn.io -l longhornvolume={{ $labels.volume }} -o wide
+            - recover by bringing a replica's node back. Never delete replicas
+            - unrecoverable: restore from a backup or snapshot
         noDataState: OK
         execErrState: KeepLast
         data:

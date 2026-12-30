@@ -15,11 +15,12 @@ groups:
         annotations:
           summary: 'Probe of {{ $labels.instance }} is failing'
           description: |
-            - the URL gave the wrong answer. Suspects: DNS, the LoadBalancer, the cert, the route, the backend
-            - on an SSO host, a 200 instead of a 302 means the SecurityPolicy is gone and the host is public
-            - probe_http_status_code in vmui shows the actual answer
+            - suspects: DNS, the LoadBalancer, the cert, the route, the backend
+            - the answer: probe_http_status_code
+            - SSO host with 200 instead of 302: the SecurityPolicy is gone and the host is public
             - kubectl get httproute,gateway -A
             - kubectl -n gateway get certificate
+            - the app also has "Deployment has no available replicas": fix the Deployment first
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -56,9 +57,9 @@ groups:
         annotations:
           summary: 'TLS cert for {{ $labels.instance }} expires in under 14 days'
           description: |
-            - cert-manager should have renewed this cert by now
+            - cert-manager should have renewed it
             - kubectl -n gateway get certificate,certificaterequest,order,challenge
-            - DNS-01 needs a valid Cloudflare token. To reseal it: make configure-cloudflare-token
+            - DNS-01 needs a valid Cloudflare token: make configure-cloudflare-token
         noDataState: OK
         execErrState: KeepLast
         data:

@@ -17,10 +17,9 @@ groups:
         annotations:
           summary: 'Node {{ $labels.node }} reports undervoltage'
           description: |
-            - the supply voltage dropped below spec. The CPU throttles and writes can corrupt
-            - on a Pi: use the official 27W PSU and a short, thick USB-C cable
-            - unplug bus-powered devices. An NVMe HAT with a spinning disk draws more than the supply gives
+            - the CPU throttles, and writes can corrupt
             - talosctl -n {{ $labels.instance }} dmesg | grep -i voltage
+            - Pi: the official 27W PSU and a short, thick USB-C cable. Unplug bus-powered devices, such as a spinning disk on an NVMe HAT
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -56,9 +55,8 @@ groups:
         annotations:
           summary: 'Node {{ $labels.node }} SoC above 80C'
           description: |
-            - an ARM SoC throttles from 80C. Expect slow etcd and false leader elections next
-            - check that the fan spins and the heatsink is seated. Clear dust from the case
-            - a node in the middle of a stack runs hotter than the one on top. Compare it with the others
+            - an ARM SoC throttles from 80C. Slow etcd and false leader elections follow
+            - check the fan, the heatsink and dust. A node in the middle of a stack runs hotter
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -93,9 +91,8 @@ groups:
         annotations:
           summary: 'Node {{ $labels.node }} CPU package above 90C'
           description: |
-            - the x86 package is close to its shutdown point of about 100C. It throttles first, then stops
-            - check the fan and that the heatsink is seated. A small chassis fills with dust fast
-            - if node-cpu-throttled fires too, the CPU is already clocking down
+            - shutdown at about 100C. It throttles first
+            - check the fan, the heatsink and dust
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -131,9 +128,8 @@ groups:
         annotations:
           summary: 'Node {{ $labels.node }} CPU package is throttling'
           description: |
-            - the CPU clocks itself down. Everything on {{ $labels.node }} runs slower than its requests assume
-            - with node-cpu-temp-high, the cause is cooling. Check the fan, the heatsink and the dust
-            - alone, the cause is power, not heat. The PSU is too small or a current limit applies
+            - everything on {{ $labels.node }} runs slower than its requests assume
+            - with node-cpu-temp-high: cooling. Alone: power, a PSU that is too small or a current limit
         noDataState: OK
         execErrState: KeepLast
         data:

@@ -13,9 +13,9 @@ groups:
         annotations:
           summary: 'Node {{ $labels.node }} is NotReady'
           description: |
-            - the kubelet does not report Ready. Pods on {{ $labels.node }} may be evicted or fail to schedule
-            - run kubectl describe node {{ $labels.node }}, then check Conditions and the kubelet
-            - check the node's kernel log and health, however your OS exposes them
+            - impact: pods on {{ $labels.node }} may be evicted. 2-replica Longhorn volumes run on one replica
+            - kubectl describe node {{ $labels.node }}: Conditions and the kubelet
+            - planned when the node was cordoned just before
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -49,10 +49,10 @@ groups:
         annotations:
           summary: 'Node {{ $labels.node }} memory usage above 90%'
           description: |
-            - more than 90% of node RAM is used. Pods on {{ $labels.node }} risk OOM kills and eviction
-            - nodes: kubectl top nodes
-            - pods: kubectl top pods -A --sort-by=memory
-            - move or right-size the biggest pods, or schedule less load
+            - impact: OOM kills and eviction on {{ $labels.node }}
+            - kubectl top nodes
+            - kubectl top pods -A --sort-by=memory
+            - fix: move or right-size the biggest pods
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -87,10 +87,16 @@ groups:
         annotations:
           summary: 'Node {{ $labels.node }} CPU above 90%'
           description: |
-            - the CPU on {{ $labels.node }} stays saturated. Expect throttling and slow scheduling
-            - nodes: kubectl top nodes
-            - pods: kubectl top pods -A --sort-by=cpu
-            - add CPU limits to the busiest pod, or spread the load across nodes
+            - usual cause: one or more batch pods without a CPU limit
+            - busiest pods: topk(5, sum by (namespace, pod) (rate(container_cpu_usage_seconds_total{node="{{ $labels.node }}",container!=""}[5m])))
+            - owner, nodeSelector, CPU request and limit: kubectl -n <namespace> get pod <pod> -o yaml
+            - started by hand: a Job with the annotation cronjob.kubernetes.io/instantiate=manual
+            - harmless when planned, no other pod on the node restarts and probe_duration_seconds stays flat. Lower CPU use of other pods is no harm: a busy CPU clocks higher
+            - check the batch pods for OOMKilled. One process per core can pass the memory limit
+            - a Grafana restart resets the 15 min and deletes silences. Read the node CPU over 6h
+            - control-plane node: VictoriaLogs node:{{ $labels.node }} "took too long". Slow etcd only during a pod start points to disk writes of image pull and installs, not to the CPU
+            - planned load: wait, or start the next run on another node. Lowering Job parallelism stops a worker
+            - other load: add a CPU limit, or spread it across nodes. nice 19 does not protect other pods. The CPU request sets the share
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -125,8 +131,8 @@ groups:
           summary: 'PVC {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} above 85% used'
           description: |
             - writes fail at 100%
-            - check: kubectl -n {{ $labels.namespace }} get pvc {{ $labels.persistentvolumeclaim }}
-            - grow the PVC or delete data on the volume. Longhorn supports volume expansion
+            - kubectl -n {{ $labels.namespace }} get pvc {{ $labels.persistentvolumeclaim }}
+            - fix: grow the PVC, which Longhorn expands online, or delete data
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -160,10 +166,10 @@ groups:
         annotations:
           summary: 'Target {{ $labels.job }} / {{ if $labels.pod }}{{ $labels.namespace }}/{{ $labels.pod }}{{ else if $labels.node }}{{ $labels.node }}{{ else }}{{ $labels.instance }}{{ end }} is down'
           description: |
-            - scrape target {{ $labels.job }} / {{ if $labels.pod }}{{ $labels.namespace }}/{{ $labels.pod }}{{ else if $labels.node }}{{ $labels.node }}{{ else }}{{ $labels.instance }}{{ end }} is unreachable. Metrics have a gap or the app is down
-            - pods: kubectl get pods -A -o wide | grep <app>
-            - check the ServiceMonitor and the endpoint
-            - check that the exporter port is up and a CiliumNetworkPolicy allows the scrape
+            - metrics have a gap, or the app is down
+            - follows Node NotReady on the same node. Fix the node first
+            - kubectl get pods -A -o wide | grep <app>
+            - check the ServiceMonitor, the endpoint, the exporter port, and the CiliumNetworkPolicy that allows the scrape
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -200,8 +206,8 @@ groups:
         annotations:
           summary: 'Disk {{ $labels.mountpoint }} on {{ $labels.node }} above 85% used'
           description: |
-            - check disk usage on {{ $labels.node }}. Start with the Longhorn data path
-            - prune images and logs, or expand the disk
+            - start with the Longhorn data path
+            - fix: prune images and logs, or expand the disk
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -235,9 +241,8 @@ groups:
         annotations:
           summary: 'Inodes of {{ $labels.mountpoint }} on {{ $labels.node }} above 85% used'
           description: |
-            - free bytes may remain, so df -h looks fine
-            - check inode usage on {{ $labels.node }}, then find the directory with the most files
-            - delete stale small files, for example caches, tmp and old logs
+            - df -h can look fine
+            - find the directory with the most files. Delete stale small files: caches, tmp, old logs
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -275,8 +280,8 @@ groups:
         annotations:
           summary: 'Disk {{ $labels.mountpoint }} on {{ $labels.node }} will fill within 24h at the current rate'
           description: |
-            - find the writer. Check disk usage on {{ $labels.node }}, then run du on the mount
-            - before it fills, prune or rotate data, or expand the disk
+            - find the writer with du on the mount
+            - before it fills: prune or rotate data, or expand the disk
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -314,9 +319,10 @@ groups:
         annotations:
           summary: 'Node {{ $labels.node }} memory requests committed above 90% of allocatable'
           description: |
-            - pod memory requests on {{ $labels.node }} are more than 90% of allocatable. Little room is left to schedule pods
-            - run kubectl describe node {{ $labels.node }} and read Allocated resources
-            - lower requests that are too large, or move pods to other nodes
+            - impact: little room to schedule pods
+            - kubectl describe node {{ $labels.node }}: Allocated resources
+            - pods that moved here after another node went down stay. Newest: kubectl get pods -A -o wide --field-selector spec.nodeName={{ $labels.node }} --sort-by=.metadata.creationTimestamp
+            - once that node is back, a rollout restart of one large Deployment spreads the load. Else lower oversized requests
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -351,8 +357,8 @@ groups:
           summary: 'Node {{ $labels.node }} reports {{ $labels.condition }}'
           description: |
             - evictions come next
-            - run kubectl describe node {{ $labels.node }} and read Conditions and recent events
-            - free memory, disk or PIDs, whichever is short, fast
+            - kubectl describe node {{ $labels.node }}: Conditions and events
+            - free the short resource fast: memory, disk or PIDs
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -388,10 +394,10 @@ groups:
         annotations:
           summary: 'Cluster memory requests exceed capacity minus one node'
           description: |
-            - after a node loss, the pods of that node would not fit on the others
+            - impact: after a node loss, its pods would not fit on the others
             - usage: kubectl top nodes
             - requests: kubectl describe nodes | grep -A5 Allocated
-            - lower memory requests or add capacity until one node can fail
+            - fix: lower memory requests or add capacity
         noDataState: OK
         execErrState: KeepLast
         data:

@@ -20,10 +20,11 @@ groups:
         annotations:
           summary: 'Redis {{ $labels.namespace }}/{{ reReplaceAll "-metrics$" "" (index $labels "job") }} is down'
           description: |
-            - the exporter cannot reach Redis. The pod is down, crashlooping or OOMKilled
-            - find the pod behind the Service: kubectl -n {{ $labels.namespace }} get endpointslices -l kubernetes.io/service-name={{ $labels.job }}
-            - check it: kubectl -n {{ $labels.namespace }} describe pod <pod>, then kubectl -n {{ $labels.namespace }} logs <pod>
-            - the Longhorn volume can be detached during a reschedule. Check the PVC and its attachment
+            - the pod is down, crash-looping or OOMKilled
+            - pod: kubectl -n {{ $labels.namespace }} get endpointslices -l kubernetes.io/service-name={{ $labels.job }}
+            - kubectl -n {{ $labels.namespace }} describe pod <pod>
+            - kubectl -n {{ $labels.namespace }} logs <pod>
+            - during a reschedule the Longhorn volume can be detached. Check the PVC and its attachment
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -58,9 +59,9 @@ groups:
         annotations:
           summary: 'Redis {{ $labels.namespace }}/{{ reReplaceAll "-metrics$" "" (index $labels "job") }} is above 90% of maxmemory'
           description: |
-            - nearing maxmemory, which is 80% of the container limit. With noeviction, writes fail at 100%
-            - fix: raise resources.limits.memory in the workload values.yaml
-            - or shed keys. Look for missing TTLs and unbounded keys: redis-cli info keyspace
+            - maxmemory is 80% of the container limit. With noeviction, writes fail at 100%
+            - fix: raise resources.limits.memory in the workload values.yaml, or shed keys
+            - missing TTLs and unbounded keys: redis-cli info keyspace
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -95,8 +96,8 @@ groups:
           summary: 'Redis {{ $labels.namespace }}/{{ reReplaceAll "-metrics$" "" (index $labels "job") }} is above 98% of maxmemory'
           description: |
             - with noeviction, writes fail at 100%
-            - fix now: raise resources.limits.memory in the workload values.yaml
-            - or shed keys now. Look for missing TTLs: redis-cli info keyspace
+            - fix now: raise resources.limits.memory in the workload values.yaml, or shed keys
+            - missing TTLs: redis-cli info keyspace
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -131,9 +132,9 @@ groups:
         annotations:
           summary: 'Redis {{ $labels.namespace }}/{{ reReplaceAll "-metrics$" "" (index $labels "job") }} rejected connections: maxclients reached'
           description: |
-            - clients see connection errors
-            - check connected_clients against maxclients: redis-cli info clients
-            - likely a connection leak in the client. Check the pool size and that the app closes connections
+            - clients get connection errors
+            - connected_clients against maxclients: redis-cli info clients
+            - likely a client connection leak. Check the pool size and that the app closes connections
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -167,9 +168,8 @@ groups:
         annotations:
           summary: 'Redis {{ $labels.namespace }}/{{ reReplaceAll "-metrics$" "" (index $labels "job") }} uses over 80% of maxclients'
           description: |
-            - the connection count nears maxclients. Rejections come next
-            - check: redis-cli info clients. Likely a leak in the client pool
-            - fix the client to close or reuse connections before Redis saturates
+            - rejections come next
+            - redis-cli info clients. Likely a leak in the client pool
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -204,10 +204,10 @@ groups:
         annotations:
           summary: 'Redis {{ $labels.namespace }}/{{ reReplaceAll "-metrics$" "" (index $labels "job") }} last RDB background save failed'
           description: |
-            - the last background RDB save failed, so the snapshot on disk is stale
-            - usual causes: a full PVC, or a fork that failed under memory pressure
-            - check: redis-cli info persistence
-            - check df on /data and the pod logs
+            - the snapshot on disk is stale
+            - usual causes: a full PVC, a fork that failed under memory pressure
+            - redis-cli info persistence
+            - df on /data, and the pod logs
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -243,10 +243,10 @@ groups:
         annotations:
           summary: 'Redis {{ $labels.namespace }}/{{ reReplaceAll "-metrics$" "" (index $labels "job") }} last AOF write failed'
           description: |
-            - AOF writes fail on a durable instance. Writes since the last fsync are at risk
-            - usual causes: a full PVC or a disk I/O error
-            - check aof_last_write_status: redis-cli info persistence
-            - check df on /data
+            - writes since the last fsync are at risk
+            - usual causes: a full PVC, a disk I/O error
+            - aof_last_write_status: redis-cli info persistence
+            - df on /data
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -280,10 +280,9 @@ groups:
         annotations:
           summary: 'Redis {{ $labels.namespace }}/{{ reReplaceAll "-metrics$" "" (index $labels "job") }} memory fragmentation ratio is above 1.5'
           description: |
-            - RSS is well above the dataset size. jemalloc does not reclaim freed memory
-            - check mem_fragmentation_ratio and used_memory: redis-cli info memory
-            - active defrag is on. Give it time, or restart the pod to reset RSS
-            - fires only above 50% full, so this is real fragmentation
+            - jemalloc does not reclaim freed memory. Fires only above 50% full
+            - redis-cli info memory: mem_fragmentation_ratio, used_memory
+            - active defrag is on. Wait, or restart the pod to reset RSS
         noDataState: OK
         execErrState: KeepLast
         data:

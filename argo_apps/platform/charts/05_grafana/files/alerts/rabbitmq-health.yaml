@@ -16,11 +16,10 @@ groups:
         annotations:
           summary: 'RabbitMQ has no reachable nodes'
           description: |
-            - no broker node reports metrics
-            - check the cluster: kubectl -n rabbitmq get rabbitmqcluster,pods
-            - pod events: kubectl -n rabbitmq describe pod <pod>
-            - pod logs: kubectl -n rabbitmq logs <pod>
-            - recover the pods. Check their PVC and node scheduling before anything drastic
+            - kubectl -n rabbitmq get rabbitmqcluster,pods
+            - kubectl -n rabbitmq describe pod <pod>
+            - kubectl -n rabbitmq logs <pod>
+            - check PVCs and node scheduling before anything drastic
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -55,9 +54,9 @@ groups:
         annotations:
           summary: 'RabbitMQ has fewer than 2 nodes up'
           description: |
-            - quorum queues lose their majority and go read-only
-            - check node and pod state: kubectl -n rabbitmq get rabbitmqcluster,pods -o wide
-            - recover the down pods. Check their PVC and node scheduling before anything drastic
+            - impact: quorum queues lose their majority and go read-only
+            - kubectl -n rabbitmq get rabbitmqcluster,pods -o wide
+            - check PVCs and node scheduling before anything drastic
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -91,9 +90,8 @@ groups:
         annotations:
           summary: 'RabbitMQ has fewer than 3 nodes up'
           description: |
-            - a broker node is down. The cluster keeps quorum with 2 nodes
-            - find the down pod: kubectl -n rabbitmq get pods -o wide
-            - inspect its events, logs, PVC and node, then restore the full replica count
+            - quorum holds with 2 nodes
+            - kubectl -n rabbitmq get pods -o wide, then the events, logs, PVC and node of the down pod
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -127,9 +125,9 @@ groups:
         annotations:
           summary: 'RabbitMQ memory alarm on {{ $labels.pod }}: publishers blocked'
           description: |
-            - usual cause: a queue with no consumer or a backlog grows in memory. See the queue backlog and no-consumer alerts
-            - drain the backlog by restarting or scaling consumers, or raise the memory
-            - check: kubectl -n rabbitmq logs {{ $labels.pod }} | grep -i memory
+            - usual cause: a backlog, or a queue without a consumer. See those alerts
+            - kubectl -n rabbitmq logs {{ $labels.pod }} | grep -i memory
+            - fix: restart or scale the consumers, or raise the memory
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -163,8 +161,8 @@ groups:
         annotations:
           summary: 'RabbitMQ disk alarm on {{ $labels.pod }}: publishers blocked'
           description: |
-            - free disk on the PVC of {{ $labels.pod }}: drain the queue backlog or expand the RabbitMQ PVC
-            - check that the Longhorn volume under it is not full. See the storage alerts
+            - fix: drain the backlog, or expand the PVC of {{ $labels.pod }}
+            - check that the Longhorn volume under it is not full
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -198,9 +196,8 @@ groups:
         annotations:
           summary: 'RabbitMQ free disk on {{ $labels.pod }} is approaching the alarm watermark'
           description: |
-            - free disk is under 2x the alarm limit. Publishers get blocked at the limit
-            - free space or expand the RabbitMQ PVC before the disk alarm trips
-            - check the usage of the Longhorn volume under it. See the storage alerts
+            - free disk is under 2x the alarm limit
+            - fix: free space or expand the PVC. Check the Longhorn volume under it
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -242,8 +239,7 @@ groups:
           summary: 'RabbitMQ queue {{ $labels.queue }} in vhost {{ $labels.vhost }} has no consumers'
           description: |
             - messages pile up until a memory or disk alarm
-            - usual cause: the consuming workload is down or crash-looping. Check its pods
-            - confirm the consumer connection in the RabbitMQ management UI, or:
+            - usual cause: the consumer workload is down or crash-looping
             - kubectl -n rabbitmq exec <pod> -- rabbitmqctl list_consumers
         noDataState: OK
         execErrState: KeepLast
@@ -278,9 +274,9 @@ groups:
         annotations:
           summary: 'RabbitMQ queue {{ $labels.queue }} has over 100 ready messages'
           description: |
-            - consumers cannot keep up with publishers
-            - check consumer health and count. Scale consumers up if the load is real
-            - a spike drains by itself. The threshold of 100 is a homelab default, so tune it to real traffic
+            - consumers lag behind publishers. A spike drains by itself
+            - check consumer health and count. Scale up if the load is real
+            - the threshold of 100 is a default. Tune it to real traffic
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -314,9 +310,8 @@ groups:
         annotations:
           summary: 'RabbitMQ queue {{ $labels.queue }} has over 100 unacked messages'
           description: |
-            - consumers took them but never sent ack or nack
-            - usual causes: a consumer stuck mid-processing, a prefetch that is too high, or a bug in the ack logic
-            - check the consumer logs for stuck processing. A consumer restart requeues the unacked messages
+            - usual causes: a stuck consumer, a prefetch that is too high, a bug in the ack logic
+            - check the consumer logs. A consumer restart requeues the messages
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -350,9 +345,9 @@ groups:
         annotations:
           summary: 'RabbitMQ dead-letter queue {{ $labels.queue }} has messages'
           description: |
-            - DLQ {{ $labels.queue }} holds dead-lettered messages. A flow rejected them or let them expire
-            - inspect them with Get messages in the management UI to find the failing consumer and the cause
-            - fix the consumer, then replay or drop the DLQ contents
+            - a flow rejected these messages or let them expire
+            - find the consumer and the cause: Get messages in the management UI
+            - fix the consumer, then replay or drop the messages
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -388,9 +383,9 @@ groups:
         annotations:
           summary: 'RabbitMQ is dead-lettering messages past the delivery limit'
           description: |
-            - a consumer keeps sending nack past the delivery limit, so RabbitMQ dead-letters its messages
-            - this also fires with no DLQ, or after a DLQ is drained. Find the queue in the management UI
-            - fix the consumer error, such as a bad payload or a failing downstream, so redelivery stops
+            - a consumer keeps sending nack past the delivery limit
+            - also fires with no DLQ, or after a drain. Find the queue in the management UI
+            - fix the consumer error, such as a bad payload or a failing downstream
         noDataState: OK
         execErrState: KeepLast
         data:
