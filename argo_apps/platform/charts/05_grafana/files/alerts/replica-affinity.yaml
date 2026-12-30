@@ -16,10 +16,10 @@ groups:
         annotations:
           summary: 'longhorn-replica-affinity is not reporting'
           description: |
-            - new pods get no locality preference. failurePolicy is Ignore, so nothing is broken
+            - new pods get no locality preference. failurePolicy is Ignore, so nothing breaks
             - kubectl -n longhorn-replica-affinity get pods
             - kubectl -n longhorn-replica-affinity logs deploy/longhorn-replica-affinity-webhook
-            - restart stuck pods: kubectl -n longhorn-replica-affinity rollout restart deploy/longhorn-replica-affinity-webhook
+            - stuck: kubectl -n longhorn-replica-affinity rollout restart deploy/longhorn-replica-affinity-webhook
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -50,11 +50,10 @@ groups:
         annotations:
           summary: 'Longhorn PVC {{ $labels.exported_namespace }}/{{ $labels.pvc }} cannot be made local: {{ $labels.reason }}'
           description: |
-            - too-large: over maxMoveBytes, so a move is a big copy. Decide by hand
-            - longhorn-managed: dataLocality is already best-effort or strict-local, so Longhorn owns the outcome
-            - rwx-share-manager-moves: the share-manager moves to the data, never the reverse. This clears when
-              Longhorn next recreates it, so act only if it persists
-            - any other reason: a hard constraint pins the pod, and it will not move to the data by itself
+            - too-large: over maxMoveBytes, so no replica is copied. A copy is a decision by hand
+            - longhorn-managed: dataLocality is best-effort or strict-local. Longhorn owns the outcome
+            - rwx-share-manager-moves: clears when Longhorn next recreates the share-manager. Act only if it persists
+            - any other reason: a hard constraint pins the pod
         noDataState: OK
         execErrState: KeepLast
         data:

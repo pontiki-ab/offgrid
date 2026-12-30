@@ -16,10 +16,14 @@ groups:
         annotations:
           summary: 'Container {{ $labels.namespace }}/{{ $labels.pod }}/{{ $labels.container }} was OOMKilled'
           description: |
-            - the container hit its memory limit and the kernel killed it
-            - events: kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }}
-            - raise the limit in values.yaml, or fix the leak
-            - compare container_memory_working_set_bytes with the limit
+            - the killed process: VictoriaLogs _time:1h file:"/var/log/kernel.log" "Killed process". The highest anon-rss is the probable cause
+            - time of the kill and the limit: kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }}
+            - one process far above the rest: cap or fix it. A higher limit only delays the kill
+            - slow growth in container_memory_rss over hours: a leak. Fix it, or raise the limit in values.yaml
+            - every anon-rss far below the limit: file data that waits for a slow disk or NFS. Check _time:1h file:"/var/log/kernel.log" (file_dirty OR file_writeback), or container_memory_file_dirty_bytes + container_memory_file_writeback_bytes for the pod. Fix: limit the write speed, or set the limit to the app's memory plus 35 s of writes
+            - a spike shorter than the scrape interval does not show in metrics. Trust the kernel log
+            - several pods of one app in the same second: a burst of requests. The Envoy access log of that minute names the client
+            - a process that is not the app, or a tool the app runs with no matching app log line or client request: a kubectl exec. Last lines before the kill: kubectl -n {{ $labels.namespace }} logs {{ $labels.pod }} -c {{ $labels.container }} --previous --tail=20. Ask who ran it
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -53,9 +57,8 @@ groups:
         annotations:
           summary: 'Container {{ $labels.namespace }}/{{ $labels.pod }}/{{ $labels.container }} restarted more than 5 times in the last hour'
           description: |
-            - the container keeps dying and restarting. Causes: a crash, a failed probe or an OOM kill
-            - logs: kubectl -n {{ $labels.namespace }} logs {{ $labels.pod }} -c {{ $labels.container }} --previous
-            - events: kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }}
+            - reason: Last State Reason and Exit Code in kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }}. OOMKilled: see Container OOMKilled, the app log shows no error
+            - kubectl -n {{ $labels.namespace }} logs {{ $labels.pod }} -c {{ $labels.container }} --previous
             - fix the crash, raise the memory limit, or loosen the probe
         noDataState: OK
         execErrState: KeepLast
@@ -90,8 +93,8 @@ groups:
         annotations:
           summary: 'Container {{ $labels.namespace }}/{{ $labels.workload }}/{{ $labels.container }} is CPU throttled over 50% of the time'
           description: |
-            - the container wants more CPU than its limit allows. Expect higher latency
-            - current limit: kubectl -n {{ $labels.namespace }} get pods | grep {{ $labels.workload }}, then describe the pod
+            - expect higher latency
+            - limit: kubectl -n {{ $labels.namespace }} get pods | grep {{ $labels.workload }}, then describe the pod
             - raise the CPU limit in values.yaml, or accept it for a bursty workload that is not latency-sensitive
         noDataState: OK
         execErrState: KeepLast
@@ -127,9 +130,9 @@ groups:
         annotations:
           summary: 'Container {{ $labels.namespace }}/{{ $labels.workload }}/{{ $labels.container }} is above 90% of its memory limit'
           description: |
-            - the process memory (RSS, without file cache) is near the memory limit. An OOM kill is close
-            - inspect: kubectl -n {{ $labels.namespace }} get pods | grep {{ $labels.workload }}, then describe the pod
-            - raise the memory limit in values.yaml, or find the leak before the kernel kills it
+            - counts RSS without file cache. An OOM kill is close
+            - kubectl -n {{ $labels.namespace }} get pods | grep {{ $labels.workload }}, then describe the pod
+            - raise the memory limit in values.yaml, or find the leak
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -164,9 +167,9 @@ groups:
         annotations:
           summary: 'Container {{ $labels.namespace }}/{{ $labels.workload }}/{{ $labels.container }} hit its memory limit in every 10m window for 30m'
           description: |
-            - the kernel keeps reclaiming memory to hold the container under its limit, and the working set is above 90% of it
-            - often tmpfs, emptyDir with medium Memory, or shared memory. The kernel cannot drop these, so RSS alone misses them
-            - inspect: kubectl -n {{ $labels.namespace }} get pods | grep {{ $labels.workload }}, then kubectl exec <pod> -c {{ $labels.container }} -- df -h
+            - the kernel keeps reclaiming to hold it under the limit. The working set is above 90%
+            - often tmpfs, emptyDir with medium Memory, or shared memory. The kernel cannot drop these, and RSS misses them
+            - kubectl -n {{ $labels.namespace }} exec <pod> -c {{ $labels.container }} -- df -h
             - raise the memory limit in values.yaml, or cap what fills the in-memory filesystem
         noDataState: OK
         execErrState: KeepLast
@@ -203,10 +206,11 @@ groups:
         annotations:
           summary: 'Pod {{ $labels.namespace }}/{{ $labels.pod }} stuck Pending or Unknown for over 20m'
           description: |
-            - the pod cannot schedule. Causes: no node has the CPU or memory, an unbound PVC, or a NotReady node
-            - events: kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }}
-            - node capacity: kubectl get nodes
-            - PVCs: kubectl -n {{ $labels.namespace }} get pvc
+            - causes: no node has the CPU or memory, an unbound PVC, a NotReady node
+            - kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }}
+            - kubectl get nodes
+            - kubectl -n {{ $labels.namespace }} get pvc
+            - a DaemonSet pod bound to a NotReady node waits for that node
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -242,10 +246,13 @@ groups:
         annotations:
           summary: 'Pod {{ $labels.namespace }}/{{ $labels.pod }} not ready for over 15m'
           description: |
-            - the pod runs but fails its readiness probe, so it is out of the Service endpoints
-            - events and probe config: kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }}
-            - logs: kubectl -n {{ $labels.namespace }} logs {{ $labels.pod }}
-            - fix the app or the probe
+            - state: kubectl -n {{ $labels.namespace }} get pod {{ $labels.pod }} -o jsonpath='{.status.phase} {.status.reason} {.status.containerStatuses[*].state.terminated.reason}'
+            - Failed or Succeeded: the pod finished. Without an owner it stays until someone deletes it
+            - Failed, OOMKilled: with restartPolicy Never it stays Failed. Raise the limit or lower the use, then recreate it. Confirm: VictoriaLogs _time:2h "Memory cgroup out of memory"
+            - Failed, DeadlineExceeded: it reached activeDeadlineSeconds. Ask its owner for the results, then delete it
+            - Running: it fails its readiness probe and is out of the Service endpoints. Fix the app or the probe
+            - kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }}
+            - kubectl -n {{ $labels.namespace }} logs {{ $labels.pod }}
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -282,10 +289,10 @@ groups:
         annotations:
           summary: 'Job {{ $labels.namespace }}/{{ $labels.job_name }} failed'
           description: |
-            - the Job used up its retries or ran past its deadline
-            - logs: kubectl -n {{ $labels.namespace }} logs job/{{ $labels.job_name }}
-            - events: kubectl -n {{ $labels.namespace }} describe job {{ $labels.job_name }}
-            - fix the cause, then rerun the Job or wait for the next CronJob run
+            - retries used up, or past its deadline
+            - kubectl -n {{ $labels.namespace }} logs job/{{ $labels.job_name }}. No logs: VictoriaLogs kubernetes.pod_name:"{{ $labels.job_name }}"*
+            - kubectl -n {{ $labels.namespace }} describe job {{ $labels.job_name }}
+            - else fix the cause, then rerun the Job or wait for the next CronJob run
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -321,11 +328,9 @@ groups:
         annotations:
           summary: 'CronJob {{ $labels.namespace }}/{{ $labels.cronjob }} has missed more than 3 runs since its last success'
           description: |
-            - every run since has failed, or the CronJob stopped scheduling
-            - a CronJob stops scheduling when it is suspended or startingDeadlineSeconds keeps skipping runs
-            - state: kubectl -n {{ $labels.namespace }} get cronjob {{ $labels.cronjob }}
-            - last runs: kubectl -n {{ $labels.namespace }} get jobs --sort-by=.metadata.creationTimestamp
-            - read the logs of the last Job. Resume the CronJob if it is suspended
+            - every run since failed, or it stopped scheduling: suspended, or startingDeadlineSeconds skips runs
+            - kubectl -n {{ $labels.namespace }} get cronjob {{ $labels.cronjob }}
+            - kubectl -n {{ $labels.namespace }} get jobs --sort-by=.metadata.creationTimestamp, then the logs of the last Job
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -359,10 +364,10 @@ groups:
         annotations:
           summary: 'ReplicaSet of {{ $labels.namespace }}/{{ reReplaceAll "-[a-z0-9]+$" "" (index $labels "replicaset") }} has fewer ready replicas than desired'
           description: |
-            - some replicas never became ready. They likely crash or fail probes
-            - inspect: kubectl -n {{ $labels.namespace }} describe rs {{ $labels.replicaset }}
-            - rollout: kubectl -n {{ $labels.namespace }} rollout status deploy/{{ reReplaceAll "-[a-z0-9]+$" "" (index $labels "replicaset") }}
-            - pods: kubectl -n {{ $labels.namespace }} get pods
+            - the replicas likely crash or fail probes
+            - kubectl -n {{ $labels.namespace }} describe rs {{ $labels.replicaset }}
+            - kubectl -n {{ $labels.namespace }} rollout status deploy/{{ reReplaceAll "-[a-z0-9]+$" "" (index $labels "replicaset") }}
+            - Pending pod: kubectl -n {{ $labels.namespace }} get events --field-selector reason=FailedScheduling
             - fix the crash or the probe, or revert the release in git
         noDataState: OK
         execErrState: KeepLast
@@ -397,9 +402,8 @@ groups:
         annotations:
           summary: 'Deployment {{ $labels.namespace }}/{{ $labels.deployment }} has fewer available replicas than desired'
           description: |
-            - capacity is partial
-            - status: kubectl -n {{ $labels.namespace }} rollout status deploy/{{ $labels.deployment }}
-            - inspect pods: kubectl -n {{ $labels.namespace }} describe deploy {{ $labels.deployment }}
+            - kubectl -n {{ $labels.namespace }} rollout status deploy/{{ $labels.deployment }}
+            - kubectl -n {{ $labels.namespace }} describe deploy {{ $labels.deployment }}
             - fix the crash or the probe, or revert the release in git
         noDataState: OK
         execErrState: KeepLast
@@ -434,10 +438,10 @@ groups:
         annotations:
           summary: 'Deployment {{ $labels.namespace }}/{{ $labels.deployment }} rollout is stuck'
           description: |
-            - the controller has not seen the latest spec. The rollout is stuck or the controller lags
-            - status: kubectl -n {{ $labels.namespace }} rollout status deploy/{{ $labels.deployment }}
-            - inspect conditions: kubectl -n {{ $labels.namespace }} describe deploy {{ $labels.deployment }}
-            - if the controller lags, check kube-controller-manager on the control-plane nodes
+            - the controller has not seen the latest spec
+            - kubectl -n {{ $labels.namespace }} rollout status deploy/{{ $labels.deployment }}
+            - kubectl -n {{ $labels.namespace }} describe deploy {{ $labels.deployment }}
+            - controller lag: check kube-controller-manager on the control-plane nodes
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -471,8 +475,7 @@ groups:
         annotations:
           summary: 'HPA {{ $labels.namespace }}/{{ $labels.horizontalpodautoscaler }} is at max replicas'
           description: |
-            - the HPA cannot scale further
-            - inspect: kubectl -n {{ $labels.namespace }} describe hpa {{ $labels.horizontalpodautoscaler }}
+            - kubectl -n {{ $labels.namespace }} describe hpa {{ $labels.horizontalpodautoscaler }}
             - raise maxReplicas in values.yaml if the sustained load is legitimate
         noDataState: OK
         execErrState: KeepLast
@@ -507,9 +510,8 @@ groups:
         annotations:
           summary: 'HPA {{ $labels.namespace }}/{{ $labels.horizontalpodautoscaler }} cannot scale'
           description: |
-            - AbleToScale or ScalingActive is false. Usual causes: missing metrics from metrics-server or a ServiceMonitor, or a bad scaleTargetRef
-            - conditions: kubectl -n {{ $labels.namespace }} describe hpa {{ $labels.horizontalpodautoscaler }}
-            - verify the metrics source is reporting for the target
+            - AbleToScale or ScalingActive is false. Usual causes: missing metrics from metrics-server or a ServiceMonitor, a bad scaleTargetRef
+            - kubectl -n {{ $labels.namespace }} describe hpa {{ $labels.horizontalpodautoscaler }}
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -543,9 +545,8 @@ groups:
         annotations:
           summary: 'HPA {{ $labels.namespace }}/{{ $labels.horizontalpodautoscaler }} runs below its min replicas'
           description: |
-            - conditions: kubectl -n {{ $labels.namespace }} describe hpa {{ $labels.horizontalpodautoscaler }}
-            - check that the target pods are not stuck Pending or unschedulable
-            - free node capacity, or fix the pods that cannot schedule
+            - kubectl -n {{ $labels.namespace }} describe hpa {{ $labels.horizontalpodautoscaler }}
+            - the target pods are likely Pending. Free capacity or fix their scheduling
         noDataState: OK
         execErrState: KeepLast
         data:

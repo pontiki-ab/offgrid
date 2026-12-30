@@ -18,10 +18,9 @@ groups:
         annotations:
           summary: 'Ingress route {{ reReplaceAll "^httproute/|/rule/.*" "" (index $labels "envoy_cluster_name") }} returns 5xx for more than 2% of requests'
           description: |
-            - the backend returns 5xx. The app has errors or its upstream is unhealthy
             - backends: kubectl -n {{ reReplaceAll "^httproute/|/.*" "" (index $labels "envoy_cluster_name") }} get httproute {{ reReplaceAll "^httproute/[^/]+/|/rule/.*" "" (index $labels "envoy_cluster_name") }} -o jsonpath='{.spec.rules[*].backendRefs}'
-            - pods: kubectl -n <backend-ns> get pods
-            - logs: kubectl -n <backend-ns> logs <pod>
+            - kubectl -n <backend-ns> get pods
+            - kubectl -n <backend-ns> logs <pod>
             - fix the app, or revert the release in git
         noDataState: OK
         execErrState: KeepLast
@@ -93,11 +92,11 @@ groups:
         annotations:
           summary: 'Ingress route {{ reReplaceAll "^httproute/|/rule/.*" "" (index $labels "envoy_cluster_name") }} p95 upstream latency above 2s'
           description: |
-            - the backend is slow. It is overloaded, CPU-throttled, or waiting on a database or Redis
+            - causes: overload, CPU throttling, a slow database or Redis
             - backends: kubectl -n {{ reReplaceAll "^httproute/|/.*" "" (index $labels "envoy_cluster_name") }} get httproute {{ reReplaceAll "^httproute/[^/]+/|/rule/.*" "" (index $labels "envoy_cluster_name") }} -o jsonpath='{.spec.rules[*].backendRefs}'
-            - load: kubectl -n <backend-ns> top pod
-            - logs: kubectl -n <backend-ns> logs <pod>
-            - raise the CPU limit, add replicas, or fix the slow dependency
+            - kubectl -n <backend-ns> top pod
+            - kubectl -n <backend-ns> logs <pod>
+            - fix: raise the CPU limit, add replicas, or fix the slow dependency
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -131,11 +130,11 @@ groups:
         annotations:
           summary: 'Ingress route {{ reReplaceAll "^httproute/|/rule/.*" "" (index $labels "envoy_cluster_name") }} has no healthy upstream hosts'
           description: |
-            - outage. Every backend endpoint is down or unhealthy, so clients get 503
+            - outage: clients get 503
             - backends: kubectl -n {{ reReplaceAll "^httproute/|/.*" "" (index $labels "envoy_cluster_name") }} get httproute {{ reReplaceAll "^httproute/[^/]+/|/rule/.*" "" (index $labels "envoy_cluster_name") }} -o jsonpath='{.spec.rules[*].backendRefs}'
-            - endpoints: kubectl -n <backend-ns> get endpointslices -l kubernetes.io/service-name=<svc>
-            - pods: kubectl -n <backend-ns> get pods
-            - bring the pods back to Ready. See the workload alerts for the same app
+            - kubectl -n <backend-ns> get endpointslices -l kubernetes.io/service-name=<svc>
+            - kubectl -n <backend-ns> get pods
+            - see the workload alerts of the same app
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -169,11 +168,11 @@ groups:
         annotations:
           summary: 'Ingress route {{ reReplaceAll "^httproute/|/rule/.*" "" (index $labels "envoy_cluster_name") }} has upstream connection failures'
           description: |
-            - Envoy cannot connect to the backend. Pods restart, the port is wrong, or a network policy blocks it
+            - causes: restarting pods, a wrong port, a network policy
             - backends: kubectl -n {{ reReplaceAll "^httproute/|/.*" "" (index $labels "envoy_cluster_name") }} get httproute {{ reReplaceAll "^httproute/[^/]+/|/rule/.*" "" (index $labels "envoy_cluster_name") }} -o jsonpath='{.spec.rules[*].backendRefs}'
-            - endpoints: kubectl -n <backend-ns> get endpointslices -l kubernetes.io/service-name=<svc>
-            - policies: kubectl -n <backend-ns> get ciliumnetworkpolicy
-            - fix the Service port or allow Envoy in the CiliumNetworkPolicy
+            - kubectl -n <backend-ns> get endpointslices -l kubernetes.io/service-name=<svc>
+            - kubectl -n <backend-ns> get ciliumnetworkpolicy
+            - fix the Service port, or allow Envoy in the CiliumNetworkPolicy
         noDataState: OK
         execErrState: KeepLast
         data:

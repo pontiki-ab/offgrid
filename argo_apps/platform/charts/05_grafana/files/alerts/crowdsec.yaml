@@ -14,11 +14,11 @@ groups:
         annotations:
           summary: 'Envoy lets requests through without a CrowdSec check'
           description: |
-            - Envoy gets no answer from the CrowdSec bouncer, so banned IPs reach the apps. Visitors notice nothing
-            - pods: kubectl -n crowdsec get pods. Both crowdsec-bouncer pods must be Ready
-            - logs: kubectl -n crowdsec logs deploy/crowdsec-bouncer
-            - "initial decision sync has not completed": the bouncer cannot read the bans from LAPI. Check the LAPI pod
-            - "access forbidden": LAPI does not know the key. See "Rotate the bouncer key" in docs/runbooks/16_edge_protection.md
+            - impact: banned IPs reach the apps. Visitors notice nothing
+            - kubectl -n crowdsec get pods: both crowdsec-bouncer pods must be Ready
+            - kubectl -n crowdsec logs deploy/crowdsec-bouncer
+            - "initial decision sync has not completed": the bouncer cannot read bans from LAPI. Check the LAPI pod
+            - "access forbidden": LAPI does not know the key. docs/runbooks/16_edge_protection.md, "Rotate the bouncer key"
         noDataState: OK
         execErrState: KeepLast
         data:

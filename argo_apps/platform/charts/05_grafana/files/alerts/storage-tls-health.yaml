@@ -15,9 +15,9 @@ groups:
           summary: 'Certificate {{ $labels.exported_namespace }}/{{ $labels.name }} expires in under 14 days'
           description: |
             - renewal is stalled. The cert may already have expired
-            - inspect: kubectl -n {{ $labels.exported_namespace }} describe certificate {{ $labels.name }}
-            - check the Issuer and the ACME order and challenge: kubectl -n {{ $labels.exported_namespace }} get certificaterequest,order,challenge
-            - fix the Issuer. For a DNS-01 failure, reseal the token: make configure-cloudflare-token
+            - kubectl -n {{ $labels.exported_namespace }} describe certificate {{ $labels.name }}
+            - kubectl -n {{ $labels.exported_namespace }} get certificaterequest,order,challenge
+            - DNS-01 failure: make configure-cloudflare-token
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -53,10 +53,9 @@ groups:
           summary: 'Certificate {{ $labels.exported_namespace }}/{{ $labels.name }} is not Ready'
           description: |
             - issuance or renewal failed
-            - inspect: kubectl -n {{ $labels.exported_namespace }} describe certificate {{ $labels.name }}
-            - trace the ACME order and challenge: kubectl -n {{ $labels.exported_namespace }} get certificaterequest,order,challenge
-            - check that the Issuer is Ready
-            - fix the Issuer. For a DNS-01 failure, reseal the token: make configure-cloudflare-token
+            - kubectl -n {{ $labels.exported_namespace }} describe certificate {{ $labels.name }}
+            - kubectl -n {{ $labels.exported_namespace }} get certificaterequest,order,challenge
+            - check that the Issuer is Ready. DNS-01 failure: make configure-cloudflare-token
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -91,9 +90,9 @@ groups:
           summary: '{{ if $labels.name }}PV of PVC {{ $labels.claim_namespace }}/{{ $labels.name }}{{ else }}PV {{ $labels.persistentvolume }}{{ end }} is {{ $labels.phase }}'
           description: |
             - PV {{ $labels.persistentvolume }} has no usable backing volume
-            - inspect: kubectl describe pv {{ $labels.persistentvolume }}
-            - Longhorn PV: kubectl -n longhorn-system get volumes.longhorn.io {{ $labels.persistentvolume }} -o yaml
-            - fix the backing volume. If you cannot recover it, restore the PVC from a backup
+            - kubectl describe pv {{ $labels.persistentvolume }}
+            - kubectl -n longhorn-system get volumes.longhorn.io {{ $labels.persistentvolume }} -o yaml
+            - unrecoverable: restore the PVC from a backup
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -127,9 +126,8 @@ groups:
         annotations:
           summary: 'PVC {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} is {{ $labels.phase }}'
           description: |
-            - no volume is bound to it
-            - inspect: kubectl -n {{ $labels.namespace }} describe pvc {{ $labels.persistentvolumeclaim }}
-            - check the StorageClass and its provisioner, and free Longhorn disk capacity. See the Longhorn alerts
+            - kubectl -n {{ $labels.namespace }} describe pvc {{ $labels.persistentvolumeclaim }}
+            - check the StorageClass, its provisioner and free Longhorn capacity
         noDataState: OK
         execErrState: KeepLast
         data:

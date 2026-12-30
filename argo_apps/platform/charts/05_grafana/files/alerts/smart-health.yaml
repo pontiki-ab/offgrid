@@ -17,9 +17,9 @@ groups:
         annotations:
           summary: 'Disk {{ $labels.device }} on {{ $labels.node }} reports SMART status failing'
           description: |
-            - the drive reports that it is failing. Replace it, and do not wait for a reason
-            - move Longhorn replicas off this node first, then drain it
-            - find the attribute that tripped: smartctl -a /dev/{{ $labels.device }} in the smartctl-exporter pod on {{ $labels.node }}
+            - replace the drive. Do not wait for a reason
+            - move Longhorn replicas off the node first, then drain it
+            - attribute: smartctl -a /dev/{{ $labels.device }} in the smartctl-exporter pod on {{ $labels.node }}
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -55,9 +55,8 @@ groups:
         annotations:
           summary: 'NVMe {{ $labels.device }} on {{ $labels.node }} raised a critical warning'
           description: |
-            - the controller set a critical warning bit. Read-only mode and data loss are both possible
-            - find the bit: smartctl -a /dev/{{ $labels.device }} in the smartctl-exporter pod on {{ $labels.node }}
-            - in read-only mode, Longhorn replicas on this node already fail writes
+            - read-only mode and data loss are possible. In read-only mode, Longhorn replicas on the node fail writes
+            - the bit: smartctl -a /dev/{{ $labels.device }} in the smartctl-exporter pod on {{ $labels.node }}
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -92,9 +91,8 @@ groups:
         annotations:
           summary: 'Disk {{ $labels.device }} on {{ $labels.node }} is out of spare blocks'
           description: |
-            - available spare fell under the drive threshold, so it can no longer remap bad blocks
-            - replace the disk. It does not recover
-            - move Longhorn replicas off {{ $labels.node }} before draining
+            - the drive can no longer remap bad blocks, and it does not recover
+            - replace it. Move Longhorn replicas off {{ $labels.node }} first
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -130,9 +128,9 @@ groups:
         annotations:
           summary: 'Disk {{ $labels.device }} on {{ $labels.node }} logged new media errors'
           description: |
-            - unrecoverable read or write errors in the last 24h. The drive is starting to fail
-            - it still works, so plan the swap now
-            - check Longhorn for degraded volumes with a replica on {{ $labels.node }}
+            - unrecoverable read or write errors in the last 24h. The drive starts to fail
+            - confirm: smartctl_device_media_errors{node="{{ $labels.node }}",device="{{ $labels.device }}"} steps up in the last 24h
+            - plan the swap. Check Longhorn for degraded volumes with a replica on {{ $labels.node }}
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -168,9 +166,8 @@ groups:
         annotations:
           summary: 'Disk {{ $labels.device }} on {{ $labels.node }} is 80% through its rated endurance'
           description: |
-            - at 100%, the rated write endurance is used up. Order a replacement now
-            - replication multiplies writes, so the disks on the other nodes are probably close behind
-            - to buy time, shrink the biggest writers, such as log volumes and metrics retention
+            - order a replacement. Replication multiplies writes, so the disks of other nodes are likely close behind
+            - buy time: shrink the biggest writers, such as log volumes and metrics retention
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -206,9 +203,8 @@ groups:
         annotations:
           summary: 'Disk {{ $labels.device }} on {{ $labels.node }} is above 70C'
           description: |
-            - the drive throttles writes well before its critical point. etcd and Longhorn both slow down
-            - add a heatsink to the drive or improve airflow over it
-            - compare with the CPU temperature. If both are high, the cause is case airflow, not the drive
+            - the drive throttles writes. etcd and Longhorn slow down
+            - CPU temperature high too: case airflow. Else: a heatsink or airflow over the drive
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -244,9 +240,11 @@ groups:
         annotations:
           summary: 'Disk {{ $labels.device }} on {{ $labels.node }} has reallocated sectors'
           description: |
-            - the drive remapped new bad sectors onto spares in the last 24h. The disk is wearing out
-            - the alert closes after 24h without growth. It fires again on the next new sector
-            - full attribute table: smartctl -a /dev/{{ $labels.device }} in the smartctl-exporter pod on {{ $labels.node }}
+            - new bad sectors in the last 24h. The disk wears out
+            - confirm over 48h, it must step up in the last 24h: smartctl_device_attribute{node="{{ $labels.node }}",device="{{ $labels.device }}",attribute_name="Reallocated_Sector_Ct",attribute_value_type="raw"}
+            - flat count: a false positive from a scrape gap, such as a reboot in node_boot_time_seconds{node="{{ $labels.node }}"}
+            - closes after 24h without growth
+            - smartctl -a /dev/{{ $labels.device }} in the smartctl-exporter pod on {{ $labels.node }}
         noDataState: OK
         execErrState: KeepLast
         data:

@@ -16,10 +16,10 @@ groups:
         annotations:
           summary: 'CNPG {{ $labels.namespace }}/{{ $labels.pod }} uses more than 80% of max_connections'
           description: |
-            - backends on {{ $labels.namespace }}/{{ $labels.pod }} near max_connections. New connections fail at 100%
-            - status: kubectl cnpg status <cluster> -n {{ $labels.namespace }}
+            - new connections fail at 100%
+            - kubectl cnpg status <cluster> -n {{ $labels.namespace }}
             - psql: select count(*) from pg_stat_activity
-            - pool clients with pgbouncer, or raise max_connections in the Cluster spec
+            - fix: pool clients with pgbouncer, or raise max_connections in the Cluster spec
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -53,9 +53,9 @@ groups:
         annotations:
           summary: 'CNPG {{ $labels.namespace }}/{{ $labels.pod }} uses more than 95% of max_connections'
           description: |
-            - {{ $labels.namespace }}/{{ $labels.pod }} is almost out of connection slots. New connections fail soon
-            - find leaked or idle connections in psql: select state,count(*) from pg_stat_activity group by state
-            - end idle ones with select pg_terminate_backend(pid). Then pool clients or raise max_connections
+            - new connections fail soon
+            - psql: select state,count(*) from pg_stat_activity group by state
+            - end idle ones: select pg_terminate_backend(pid). Then pool clients or raise max_connections
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -90,8 +90,8 @@ groups:
         annotations:
           summary: 'CNPG {{ $labels.namespace }}/{{ $labels.pod }} physical replication lag is more than 1s'
           description: |
-            - run kubectl cnpg status <cluster> -n {{ $labels.namespace }} and read the Streaming Replication section
-            - check standby CPU, disk and network. Write bursts often cause short lag
+            - kubectl cnpg status <cluster> -n {{ $labels.namespace }}: Streaming Replication
+            - write bursts often cause short lag. Else check standby CPU, disk and network
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -125,9 +125,9 @@ groups:
         annotations:
           summary: 'CNPG {{ $labels.namespace }}/{{ $labels.pod }} physical replication lag is more than 15s'
           description: |
-            - the standby is more than 15s behind. A failover would lose data or fail to promote cleanly
-            - run kubectl cnpg status <cluster> -n {{ $labels.namespace }} and read the replication lag and WAL
-            - check the standby for disk pressure, stuck WAL replay, or a broken stream
+            - impact: a failover now would lose data or fail to promote cleanly
+            - kubectl cnpg status <cluster> -n {{ $labels.namespace }}: replication lag and WAL
+            - check the standby for disk pressure, stuck WAL replay or a broken stream
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -164,10 +164,10 @@ groups:
         annotations:
           summary: 'CNPG {{ $labels.namespace }}/{{ $labels.pod }} is up but not ready'
           description: |
-            - the pod runs but the collector is down. Postgres is not serving on {{ $labels.namespace }}/{{ $labels.pod }}
-            - status: kubectl cnpg status <cluster> -n {{ $labels.namespace }}
-            - logs: kubectl -n {{ $labels.namespace }} logs {{ $labels.pod }}
-            - check startup or recovery, PVC health, or a stuck postmaster
+            - the collector is down, and Postgres does not serve
+            - kubectl cnpg status <cluster> -n {{ $labels.namespace }}
+            - kubectl -n {{ $labels.namespace }} logs {{ $labels.pod }}
+            - check startup or recovery, PVC health, a stuck postmaster
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -202,9 +202,9 @@ groups:
         annotations:
           summary: 'CNPG {{ $labels.namespace }}/{{ $labels.pod }} db {{ $labels.datname }} xid age above 300M'
           description: |
-            - xid age of db {{ $labels.datname }} grows. Autovacuum falls behind. Postgres shuts down at about 2.1B
+            - autovacuum falls behind. Postgres shuts down at about 2.1B
             - psql: select datname,age(datfrozenxid) from pg_database order by 2 desc
-            - run VACUUM (FREEZE) on the oldest tables. Check for a slot or long transaction that blocks vacuum
+            - fix: VACUUM (FREEZE) the oldest tables. Look for a slot or long transaction that blocks vacuum
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -238,9 +238,9 @@ groups:
         annotations:
           summary: 'CNPG {{ $labels.namespace }}/{{ $labels.pod }} db {{ $labels.datname }} xid age above 1B'
           description: |
-            - db {{ $labels.datname }} is halfway to wraparound shutdown. Postgres stops itself near 2.1B
-            - in psql, run VACUUM (FREEZE, VERBOSE) on the tables with the highest age now
-            - unblock vacuum. Drop inactive slots and end long or idle-in-transaction backends
+            - halfway to the wraparound shutdown at about 2.1B
+            - now: VACUUM (FREEZE, VERBOSE) the tables with the highest age
+            - unblock vacuum: drop inactive slots, end long or idle-in-transaction backends
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -276,7 +276,7 @@ groups:
           description: |
             - it fills pg_wal, which makes the primary read-only
             - psql: select slot_name,active,wal_status from pg_replication_slots
-            - recover the standby, or drop the dead slot: select pg_drop_replication_slot('{{ $labels.slot_name }}')
+            - fix: recover the standby, or select pg_drop_replication_slot('{{ $labels.slot_name }}')
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -312,9 +312,12 @@ groups:
         annotations:
           summary: 'CNPG {{ $labels.namespace }}/{{ $labels.pod }} has a transaction running for more than 5m'
           description: |
-            - a long or idle-in-transaction session on {{ $labels.namespace }}/{{ $labels.pod }} holds locks and blocks autovacuum
-            - psql: select pid,state,now()-xact_start as age,query from pg_stat_activity order by age desc
-            - fix the client. If it is stuck, run select pg_terminate_backend(pid)
+            - it holds back vacuum and may hold locks
+            - find it: kubectl exec -n {{ $labels.namespace }} {{ $labels.pod }} -c postgres -- psql -c "select pid, client_addr, state, wait_event, now() - xact_start as age, cardinality(pg_blocking_pids(pid)) as blockers, left(query, 200) from pg_stat_activity where xact_start is not null order by xact_start limit 5"
+            - client: kubectl get pods -A -o wide | grep <client_addr>, then its log
+            - false positive: a batch read. State active, wait_event often ClientWrite, the client log shows progress, and select count(*) from pg_locks where not granted is 0. Let it finish. Recurring: read in pages
+            - real: idle in transaction for minutes, or sessions wait on a lock. Fix the client
+            - stop: select pg_terminate_backend(pid). It aborts the client's work, so never on a job that makes progress
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -348,9 +351,8 @@ groups:
         annotations:
           summary: 'CNPG {{ $labels.namespace }}/{{ $labels.pod }} has backends blocked waiting on locks'
           description: |
-            - backends on {{ $labels.namespace }}/{{ $labels.pod }} wait on locks, so throughput stalls
             - psql: select pid,wait_event_type,wait_event,query from pg_stat_activity where wait_event is not null
-            - find the blocker with pg_blocking_pids(pid). End it if needed
+            - blocker: pg_blocking_pids(pid). End it if needed
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -384,9 +386,8 @@ groups:
         annotations:
           summary: 'CNPG {{ $labels.namespace }}/{{ $labels.pod }} db {{ $labels.datname }} has more than 5 deadlocks in 10m'
           description: |
-            - deadlocks in db {{ $labels.datname }}. Transactions lock rows in conflicting order
-            - find the two queries: kubectl -n {{ $labels.namespace }} logs {{ $labels.pod }} | grep -i deadlock
-            - fix the app. Lock rows in a consistent order, or shorten transactions
+            - the queries: kubectl -n {{ $labels.namespace }} logs {{ $labels.pod }} | grep -i deadlock
+            - fix the app: lock rows in a consistent order, or shorten transactions
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -422,9 +423,8 @@ groups:
         annotations:
           summary: 'CNPG operator asks for a manual switchover of {{ $labels.namespace }}/{{ $labels.pod }}'
           description: |
-            - usually for a pending restart
-            - find the reason: kubectl cnpg status <cluster> -n {{ $labels.namespace }}
-            - when a healthy standby exists, run kubectl cnpg promote <cluster> <newPrimary> -n {{ $labels.namespace }}
+            - usually a pending restart. Reason: kubectl cnpg status <cluster> -n {{ $labels.namespace }}
+            - with a healthy standby: kubectl cnpg promote <cluster> <newPrimary> -n {{ $labels.namespace }}
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -458,10 +458,9 @@ groups:
         annotations:
           summary: 'CNPG {{ $labels.namespace }}/{{ $labels.pod }} is fenced'
           description: |
-            - fencing pauses all I/O on this instance
-            - usually operator maintenance
-            - run kubectl cnpg status <cluster> -n {{ $labels.namespace }} and read Fencing
-            - if nobody meant it, unfence: kubectl cnpg fencing off <cluster> -n {{ $labels.namespace }}
+            - fencing pauses all I/O on the instance. Usually operator maintenance
+            - kubectl cnpg status <cluster> -n {{ $labels.namespace }}: Fencing
+            - unintended: kubectl cnpg fencing off <cluster> -n {{ $labels.namespace }}
         noDataState: OK
         execErrState: KeepLast
         data:

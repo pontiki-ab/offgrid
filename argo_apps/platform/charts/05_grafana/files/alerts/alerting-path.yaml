@@ -16,10 +16,10 @@ groups:
         annotations:
           summary: 'Grafana cannot deliver alerts via {{ $labels.integration }}'
           description: |
-            - the webhook to ntfy returns errors, so alerts fire but nobody gets them
-            - read the Grafana log: kubectl -n monitoring logs deploy/grafana | grep -i notif
-            - check that the ntfy topic and token still match. Run make configure-ntfy-auth, then reseal
-            - test from a pod: curl -H "Authorization: Bearer <token>" http://ntfy.monitoring.svc.cluster.local:8080/<topic>
+            - impact: alerts fire, but nobody gets them
+            - log: kubectl -n monitoring logs deploy/grafana | grep -i notif
+            - test: curl -H "Authorization: Bearer <token>" http://ntfy.monitoring.svc.cluster.local:8080/<topic>
+            - topic or token mismatch: make configure-ntfy-auth, then reseal
         noDataState: OK
         execErrState: KeepLast
         data:

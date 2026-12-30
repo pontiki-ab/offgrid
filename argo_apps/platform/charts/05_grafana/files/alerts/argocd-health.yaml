@@ -15,9 +15,8 @@ groups:
         annotations:
           summary: 'Argo CD app {{ $labels.name }} is {{ $labels.health_status }}'
           description: |
-            - check: argocd app get {{ $labels.name }}, or open the Argo CD UI
-            - read the events and logs of the failing resource
-            - fix the cause in git. Argo CD syncs the fix
+            - argocd app get {{ $labels.name }}, then the events and logs of the failing resource
+            - fix in git
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -54,9 +53,10 @@ groups:
         annotations:
           summary: 'Argo CD app {{ $labels.name }} is OutOfSync for more than 30m'
           description: |
-            - usual causes: a bad manifest, a failed hook, or a missing dependency
-            - check: argocd app get {{ $labels.name }}, then read its sync result
-            - fix the manifest in git. Argo CD syncs the fix
+            - auto-sync is paused when this prints nothing: kubectl -n argocd get application {{ $labels.name }} -o jsonpath='{.spec.syncPolicy.automated}'
+            - paused: merged changes do not deploy. Find the PR that removed `automated`, and its reason. Before auto-sync returns, make git match manual changes, such as a PVC size
+            - not paused: argocd app get {{ $labels.name }}, then read the sync result. Usual causes: a bad manifest, a failed hook, a missing dependency
+            - fix in git
         noDataState: OK
         execErrState: KeepLast
         data:
@@ -92,10 +92,10 @@ groups:
         annotations:
           summary: 'Argo CD app {{ $labels.name }} cannot render its manifests'
           description: |
-            - sync status is Unknown, and the app stays on its last good state
-            - usual causes: a Chart.lock out of date with the chart's dependencies, a missing path, or an unreachable repo
-            - check: argocd app get {{ $labels.name }}, then read the ComparisonError message in .status.conditions
-            - run helm dependency build on that chart to reproduce the failure locally
+            - the app stays on its last good state
+            - error: argocd app get {{ $labels.name }}, the ComparisonError in .status.conditions
+            - usual causes: Chart.lock out of date, a missing path, an unreachable repo
+            - reproduce: helm dependency build <chart>
         noDataState: OK
         execErrState: KeepLast
         data:

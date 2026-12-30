@@ -15,10 +15,13 @@ groups:
         annotations:
           summary: 'GitHub Actions: {{ $labels.owner }}/{{ $labels.repo }} {{ $labels.workflow_name }} failed on {{ $labels.branch }}'
           description: |
-            - the latest finished run of this workflow failed
             - runs: https://github.com/{{ $labels.owner }}/{{ $labels.repo }}/actions/workflows/{{ $labels.workflow }}?query=branch%3A{{ $labels.branch }}
-            - after a flake: gh run list -R {{ $labels.owner }}/{{ $labels.repo }} -w {{ $labels.workflow }} -b {{ $labels.branch }}, then gh run rerun <id> --failed
-            - resolves when the next run passes, or when the workflow is disabled
+            - gh run list -R {{ $labels.owner }}/{{ $labels.repo }} -w {{ $labels.workflow }} -b {{ $labels.branch }} -L 5
+            - gh run view <id> -R {{ $labels.owner }}/{{ $labels.repo }} --log-failed
+            - flake: a timeout or 5xx, and another job of the run built the same commit. Only when no newer run exists: gh run rerun <id> -R {{ $labels.owner }}/{{ $labels.repo }} --failed
+            - not a flake: the log names a setting or feature that the runner or tool lacks
+            - never rerun a build after a newer run passed: it reuses the old version number and can deploy the older commit
+            - resolves when the next run passes, or the workflow is disabled
           groupSummary: 'GitHub Actions: %d workflows failed'
           groupItem: '{{ $labels.owner }}/{{ $labels.repo }}/{{ $labels.workflow }}'
           groupDescription: |
@@ -62,11 +65,11 @@ groups:
         annotations:
           summary: 'gha-status-exporter: no successful GitHub scan of {{ $labels.owner }} for 30 minutes'
           description: |
-            - workflow failures are not being reported
-            - failed scans in the last hour: sum(increase(gha_exporter_job_runs_total{owner="{{ $labels.owner }}", task="scan", result="error"}[1h]))
-            - a revoked or expired token is the usual cause
-            - logs: kubectl -n gha-status-exporter logs -l gha-status-exporter/owner={{ $labels.owner }}
-            - to rotate: create a new token for {{ $labels.owner }}, put it in GHA_STATUS_TOKENS_SECRET in .env, run make configure-gha-status, commit and push
+            - impact: workflow failures go unreported
+            - failed scans: sum(increase(gha_exporter_job_runs_total{owner="{{ $labels.owner }}", task="scan", result="error"}[1h]))
+            - usual cause: a revoked or expired token
+            - kubectl -n gha-status-exporter logs -l gha-status-exporter/owner={{ $labels.owner }}
+            - rotate: put a new token for {{ $labels.owner }} in GHA_STATUS_TOKENS_SECRET in .env, run make configure-gha-status, commit and push
         noDataState: OK
         execErrState: KeepLast
         data:
