@@ -1,6 +1,6 @@
 dependencies:
 - name: argo-cd
   repository: https://argoproj.github.io/argo-helm
-  version: 10.20.15
-digest: sha256:044f133693c618f2898d10c0aba38f463c77821c10684304581075256313d486
+  version: 10.21.2
+digest: sha256:67d2cbcdab9e5d86a45ac03fc169ffcd893dd8279946229b31236cfc4461a798
 generated: "1970-01-01T00:00:00Z"
