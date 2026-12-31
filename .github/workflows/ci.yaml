@@ -34,18 +34,18 @@ jobs:
         with:
           persist-credentials: false
       # Every check runs on a PR only, and still runs and reports after an earlier check failed.
-      - uses: pontiki-ab/gha/.github/actions/shell-checks@387c5f44ba6cdce47c83b831128a74078ac6d933 # v2.11.0
+      - uses: pontiki-ab/gha/.github/actions/shell-checks@d59508917d76902d0c5070d67d70511749bb2b8c # v2.12.0
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-      - uses: pontiki-ab/gha/.github/actions/yaml-checks@387c5f44ba6cdce47c83b831128a74078ac6d933 # v2.11.0
+      - uses: pontiki-ab/gha/.github/actions/yaml-checks@d59508917d76902d0c5070d67d70511749bb2b8c # v2.12.0
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
       # A broken config stops every dependency update without an error.
-      - uses: pontiki-ab/gha/.github/actions/validate-renovate-config@387c5f44ba6cdce47c83b831128a74078ac6d933 # v2.11.0
+      - uses: pontiki-ab/gha/.github/actions/validate-renovate-config@d59508917d76902d0c5070d67d70511749bb2b8c # v2.12.0
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         with:
           config-file: renovate.json5
       # The shared charts, which the render step below reaches only as a wrapper's dependency. Each one fails
       # the render on a missing required value, so it needs a fixture before lint or template can run.
-      - uses: pontiki-ab/gha/.github/actions/helm-chart-checks@387c5f44ba6cdce47c83b831128a74078ac6d933 # v2.11.0
+      - uses: pontiki-ab/gha/.github/actions/helm-chart-checks@d59508917d76902d0c5070d67d70511749bb2b8c # v2.12.0
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         with:
           helm-version: v4.3.2 # the same helm as the setup-helm step below
@@ -118,7 +118,7 @@ jobs:
           key: ${{ steps.helm-deps.outputs.cache-primary-key }}
       # Install only. The render step below passes it a file list and needs only the flags. It runs after
       # helm-chart-checks, so its args without -strict replace the KUBECONFORM_ARGS that action exported.
-      - uses: pontiki-ab/gha/.github/actions/kubeconform@387c5f44ba6cdce47c83b831128a74078ac6d933 # v2.11.0
+      - uses: pontiki-ab/gha/.github/actions/kubeconform@d59508917d76902d0c5070d67d70511749bb2b8c # v2.12.0
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         with:
           strict: 'false'
