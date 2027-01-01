@@ -1,0 +1,27 @@
+{{- if .Values.loadBalancer.enabled }}
+# A new pod has identity reserved:init until the agent knows its labels, up to about 4 s on a busy node.
+# Cilium denies everything to and from such a pod. This lets it resolve names. The L7 rule routes the queries
+# through the DNS proxy, so toFQDNs rules learn the addresses. See docs/01_networking.md, "Init identity".
+# It must be clusterwide: Cilium adds the namespace to the selector of a namespaced policy, so that one never
+# matches an init endpoint. The CRD exists only once Cilium runs, so it shares the gate of cilium-lb.yaml.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: init-dns
+spec:
+  endpointSelector:
+    matchLabels:
+      reserved:init: ""
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - { port: "53", protocol: UDP }
+            - { port: "53", protocol: TCP }
+          rules:
+            dns:
+              - matchPattern: "*"
+{{- end }}

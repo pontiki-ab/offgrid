@@ -89,6 +89,12 @@ the file you open is the policy Cilium applies. Platform policies fall in three 
   reaches its local pods.
 - **Upstream charts can bundle an allow-all `NetworkPolicy`.** Cilium unions it with the CNP, which opens the
   default-deny. So `03_rabbitmq` and `01_argocd` turn theirs off.
+- **Init identity.** A new pod has identity `reserved:init` (ID 5) until the agent knows its labels. On a busy
+  node this takes up to about 4 s. Cilium denies all traffic to and from such a pod, with or without a policy
+  that selects it. The docs say otherwise, but the code wins. The clusterwide policy `init-dns` in `00_cilium`
+  lets it query kube-dns through the DNS proxy, so toFQDNs rules still learn the addresses. Only a clusterwide
+  policy can select `reserved:init`. Cilium adds the namespace to the selector of a namespaced policy, and an
+  init endpoint has no namespace label. Background: cilium/cilium#40682.
 
 ### Components with no policy
 
