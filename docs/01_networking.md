@@ -71,8 +71,9 @@ the file you open is the policy Cilium applies. Platform policies fall in three 
 | Data stores and services | pod-scoped, because the namespace also holds an unrestricted scraper | `vmsingle`, `vlsingle`, `grafana`, `ntfy`, the RabbitMQ broker, the `redis-backup` and `vm-backup` CronJobs |
 | Operators and the backup plugin | pod-scoped | `cnpg-operator`, `redis-operator`, both RabbitMQ operators, the `barman-cloud` plugin |
 
-- External egress uses `toEntities: [world]` on one port, not `toFQDNs`, so no policy depends on Cilium's DNS
-  proxy.
+- External egress uses `toEntities: [world]`, except where a policy limits it by name with `toFQDNs`:
+  `vm-backup` and `redis-backup`. Each of these policies needs a DNS rule with
+  `matchPattern: "*"`, so Cilium's DNS proxy learns the addresses.
 - Policies repeat peer selectors word for word: CoreDNS `k8s-app: kube-dns`, vmagent, the Envoy edge, the stores.
   If a component gets new labels, grep for the old ones and update each policy.
 
@@ -104,7 +105,7 @@ the file you open is the policy Cilium applies. Platform policies fall in three 
 | The Envoy Gateway controller | same namespace as the data plane, and on the ingress critical path |
 | `vmagent`, the VictoriaLogs collector | they scrape everything |
 | `metrics-server`, host-network node agents | they sit in `kube-system` or on the host network |
-| `longhorn` | it runs a node-to-node replication mesh |
+| `longhorn` share-manager, CSI pods and UI | the chart ships none for them. Its 6 ingress `NetworkPolicy` objects cover the manager, instance-manager and backing image pods, and `metricsScrapeSources` lets vmagent in |
 | `vm-operator` | it only talks to the API server |
 | `03_gateway`, `google-sso` | they run no pods, or almost none |
 | `kube-system`, Cilium itself | a policy there can cut the cluster off its own network |
