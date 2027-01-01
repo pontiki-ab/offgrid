@@ -25,6 +25,8 @@ version that must match another.
 - **Major updates:** one PR each, labelled `dep-major`. The VictoriaMetrics charts share one PR, because the CRDs
   must match the operator.
 - **Replacements:** one PR each, labelled `dep-swap`.
+- **barman-cloud plugin:** its own PR, never auto-merged. It bumps only `appVersion`, so run the recipe in the
+  [chart README](../argo_apps/platform/charts/03_barman_cloud_plugin/README.md) on its branch before the merge.
 
 After each run, a Copilot backward-compatibility check reviews every open `dep-major` and `dep-swap` PR. A `SAFE`
 verdict turns on auto-merge. Any other verdict leaves the PR for a human.

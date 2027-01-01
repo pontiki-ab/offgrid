@@ -38,8 +38,11 @@
     {
       // A bare version scalar has no repo, so the annotation's depName= supplies it.
       customType: "regex",
-      description: "per-workload datastore image tags (annotated postgresVersion/redisVersion in workload values.yaml)",
-      managerFilePatterns: ["/^argo_apps/workloads/charts/[^/]+/values\\.yaml$/"],
+      description: "datastore image tags (annotated postgresVersion/redisVersion in workload values and the lib/helm CI fixtures)",
+      managerFilePatterns: [
+        "/^argo_apps/workloads/charts/[^/]+/values\\.yaml$/",
+        "/^lib/helm/(?:pg-cluster|redis-instance)/ci/values\\.yaml$/",
+      ],
       matchStrings: [
         "# renovate: datasource=docker depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))?\\s+(?:postgresVersion|redisVersion):\\s*\"?(?<currentValue>[\\w][\\w.-]*)\"?",
       ],
@@ -54,6 +57,26 @@
         "(?<depName>ghcr\\.io/cloudnative-pg/postgresql):(?<currentValue>[\\w][\\w.-]*)@(?<currentDigest>sha256:[a-f0-9]{64})",
       ],
       datasourceTemplate: "docker",
+    },
+    {
+      // The gha action installs helm itself. The known-action support in the github-actions manager reads only
+      // azure/setup-helm. Same depName, so Renovate bumps both pins in one PR.
+      customType: "regex",
+      description: "helm-version input of the gha helm-chart-checks action",
+      managerFilePatterns: ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      matchStrings: ["helm-version:\\s*(?<currentValue>v\\d+\\.\\d+\\.\\d+)"],
+      depNameTemplate: "helm",
+      packageNameTemplate: "helm/helm",
+      datasourceTemplate: "github-releases",
+    },
+    {
+      // Renovate bumps only appVersion, because the vendored templates are in ignorePaths. See the packageRule.
+      customType: "regex",
+      description: "barman-cloud plugin release in 03_barman_cloud_plugin appVersion",
+      managerFilePatterns: ["/^argo_apps/platform/charts/03_barman_cloud_plugin/Chart\\.yaml$/"],
+      matchStrings: ["appVersion:\\s*\"(?<currentValue>v[\\d.]+)\""],
+      depNameTemplate: "cloudnative-pg/plugin-barman-cloud",
+      datasourceTemplate: "github-releases",
     },
   ],
 
@@ -71,10 +94,20 @@
       groupName: "victoriametrics stack (major)",
     },
     {
+      // The PR only signals a release. Nothing applies until someone runs the README recipe on its branch.
+      description: "barman-cloud plugin: own PR, never automerged, because the manifest needs a manual re-vendor",
+      matchDepNames: ["cloudnative-pg/plugin-barman-cloud"],
+      groupName: "barman-cloud plugin",
+      automerge: false,
+      prBodyNotes: [
+        "This PR only bumps `appVersion`. Run the recipe in `argo_apps/platform/charts/03_barman_cloud_plugin/README.md` on this branch before you merge.",
+      ],
+    },
+    {
       // postgresVersion is a key into pg-cluster's image map. A major PR fails CI until the map has the new
       // major, which is the intended gate before a pg_upgrade.
       description: "workload postgresVersion: major-only (patch/minor come from the pg-cluster image map)",
-      matchFileNames: ["argo_apps/workloads/charts/**/values.yaml"],
+      matchFileNames: ["argo_apps/workloads/charts/**/values.yaml", "lib/helm/pg-cluster/ci/values.yaml"],
       matchDepNames: ["ghcr.io/cloudnative-pg/postgresql"],
       matchUpdateTypes: ["minor", "patch", "digest"],
       enabled: false,
@@ -82,7 +115,7 @@
     {
       // CNPG stopped publishing bare tags such as `19`. Without this rule Renovate never sees a new major.
       description: "workload postgresVersion: read the major from the CNPG <major>-minimal-trixie tags",
-      matchFileNames: ["argo_apps/workloads/charts/**/values.yaml"],
+      matchFileNames: ["argo_apps/workloads/charts/**/values.yaml", "lib/helm/pg-cluster/ci/values.yaml"],
       matchDepNames: ["ghcr.io/cloudnative-pg/postgresql"],
       extractVersion: "^(?<version>\\d+)-minimal-trixie$",
     },

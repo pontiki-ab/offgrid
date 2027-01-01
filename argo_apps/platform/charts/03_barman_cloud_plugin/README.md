@@ -20,4 +20,7 @@ VER=vX.Y.Z   # the new release tag. The current pin is appVersion in Chart.yaml
 
 Then set `appVersion` in `Chart.yaml` to the same tag, and push.
 
+For a new release, Renovate opens a PR that changes only `appVersion`. Run the recipe on that branch before the
+merge.
+
 The plugin needs CNPG 1.26 or later and cert-manager, so it is in wave 3.

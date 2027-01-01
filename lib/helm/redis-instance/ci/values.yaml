@@ -1,5 +1,6 @@
 # CI fixture with every required value set.
 name: ci-redis
+# renovate: datasource=docker depName=quay.io/opstree/redis
 redisVersion: "v8.10.1"
 persistence: true
 deletionProtection: true
