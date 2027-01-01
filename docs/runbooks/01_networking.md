@@ -36,7 +36,9 @@ Three places show them, cheapest first:
    ```
 
    Covers the whole cluster and survives restarts. It has no port label.
-2. VictoriaLogs: `source:hubble AND verdict:AUDIT`. It has the port and identity, and it keeps history.
+2. VictoriaLogs: `source:hubble flow.verdict:AUDIT`. It has the port and identity, and it keeps history. The
+   `cilium-audit-flow` alert in `05_grafana/files/alerts/cilium-audit.yaml` fires on each flow group that is not on
+   its list of flows that should stay blocked.
 3. Live, one node at a time, inside a `cilium-agent` pod:
 
    ```bash

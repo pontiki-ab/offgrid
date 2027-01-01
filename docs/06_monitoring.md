@@ -41,7 +41,7 @@ One DaemonSet reads four sources from each node's filesystem. No extra log shipp
 |---|---|
 | Container logs | `kubernetes.pod_namespace`, `kubernetes.pod_name`, `kubernetes.container_name` |
 | Node system logs, Talos writes one file per service | `source:node`, `node`, `file` |
-| Denied network flows from Hubble | `source:hubble`, `node`, `verdict` |
+| Denied network flows from Hubble | `source:hubble`, `node`, `flow.verdict` |
 | kube-apiserver audit log | `source:kube-audit`, `node`, `verb`, `user.username` |
 
 - **Denied flows.** Every app has a default-deny CiliumNetworkPolicy, so the usual failure is a connection that

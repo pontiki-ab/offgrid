@@ -1,0 +1,96 @@
+apiVersion: 1
+# A separate file, so a VictoriaLogs query model error cannot break the metrics rules.
+# Only the flow log has ports, and the list of expected flows needs them, so the rule reads VictoriaLogs and not
+# hubble_flows_processed_total.
+groups:
+  - orgId: 1
+    name: cilium-audit
+    folder: offgrid
+    interval: 5m
+    rules:
+      # One instance per flow group: direction, source, destination and port.
+      # keepFiringFor holds a group that recurs every few hours as one alert. It resolves 6h after its last flow.
+      - uid: cilium-audit-flow
+        title: Cilium would block a flow
+        condition: C
+        for: 5m
+        keepFiringFor: 6h
+        labels: {severity: warning}
+        annotations:
+          summary: 'Cilium would block {{ $labels.src }} to {{ $labels.dst }} on {{ $labels.port }} ({{ $labels.direction }})'
+          description: |
+            - meaning: Cilium runs in audit mode and logged this flow with verdict AUDIT. The policies drop it once enforcement is on. Nothing is dropped now
+            - flows with IPs, DNS names and pods: this rule's query in cilium-audit.yaml over `_time:24h`, with its last line replaced by `| filter direction:="{{ $labels.direction }}" src:="{{ $labels.src }}" dst:="{{ $labels.dst }}" port:="{{ $labels.port }}" | fields _time, flow.IP.source, flow.IP.destination, flow.destination_names, flow.Summary, flow.source.pod_name, flow.destination.pod_name`
+            - src and dst: namespace/name from the pod labels `app`, `cnpg.io/cluster`, `app.kubernetes.io/name` or `k8s-app`, or a Cilium entity such as world, remote-node or init
+            - the app needs the flow: add the rule to the policy in `templates/networkpolicy.yaml` of the app's chart
+            - the flow should stay blocked: add it to the exclusions of this rule's query, with one comment line that says why
+            - never turn off `policyAuditMode` in `00_cilium/values.yaml` to test a fix
+        noDataState: OK
+        execErrState: KeepLast
+        data:
+          - refId: A
+            relativeTimeRange: {from: 3600, to: 0}
+            datasourceUid: VictoriaLogs
+            model:
+              refId: A
+              queryType: stats
+              # A literal block, because the LogsQL comments end at a line break.
+              expr: |-
+                source:hubble flow.verdict:AUDIT
+                AND NOT (
+                  # A pod IP seen as world or remote-node: the peer pod is seconds old or gone. TCP retries once Cilium knows it.
+                  (flow.destination.labels:in('["reserved:world"]', '["reserved:remote-node"]') AND flow.IP.destination:ipv4_range("10.244.0.0/16"))
+                  OR (flow.source.labels:in('["reserved:world"]', '["reserved:remote-node"]') AND flow.IP.source:ipv4_range("10.244.0.0/16"))
+                  # A peer whose identity the node does not know yet.
+                  OR flow.source.labels:"" OR flow.destination.labels:""
+                  # TCP without SYN: a packet of a connection to a dead peer or a reused IP. A missing rule always shows its SYN.
+                  OR (flow.l4.TCP.source_port:* AND NOT flow.l4.TCP.flags.SYN:=true)
+                  # ICMP destination unreachable and time exceeded. A drop only makes the peer time out.
+                  OR flow.l4.ICMPv4.type:in(3, 11)
+                  # A pod in its first seconds, before Cilium has its labels. No rule can allow it without opening the peer to every
+                  # new pod. Retries pass. DNS stays visible, because the CCNP init-dns allows it.
+                  OR ((flow.source.labels:='["reserved:init"]' OR flow.destination.labels:='["reserved:init"]') AND NOT (flow.l4.UDP.destination_port:=53 OR flow.l4.TCP.destination_port:=53))
+                  # Clients of a CNPG major-upgrade pod. Postgres serves no client while pg_upgrade runs.
+                  OR flow.destination.labels:~'"k8s:cnpg.io/jobRole=major-upgrade"'
+                  # Longhorn instance-manager to an old instance-manager IP that an app pod now holds.
+                  OR (flow.source.labels:~'"k8s:longhorn.io/component=instance-manager"' AND NOT flow.destination.namespace:=longhorn-system)
+                )
+                # Names each side by its reserved identity, else by the first label of this list, else by pod name.
+                | extract_regexp '"reserved:(?P<src>[^"]+)"' from flow.source.labels
+                | extract_regexp if (src:="") '"k8s:app=(?P<src>[^"]+)"' from flow.source.labels
+                | extract_regexp if (src:="") '"k8s:cnpg.io/cluster=(?P<src>[^"]+)"' from flow.source.labels
+                | extract_regexp if (src:="") '"k8s:app.kubernetes.io/name=(?P<src>[^"]+)"' from flow.source.labels
+                | extract_regexp if (src:="") '"k8s:k8s-app=(?P<src>[^"]+)"' from flow.source.labels
+                | extract if (src:="") '"name":"<src>"' from flow.source.workloads
+                | format if (src:="") '<flow.source.pod_name>' as src
+                | format '<flow.source.namespace>/<src>' as src
+                | extract_regexp '"reserved:(?P<dst>[^"]+)"' from flow.destination.labels
+                | extract_regexp if (dst:="") '"k8s:app=(?P<dst>[^"]+)"' from flow.destination.labels
+                | extract_regexp if (dst:="") '"k8s:cnpg.io/cluster=(?P<dst>[^"]+)"' from flow.destination.labels
+                | extract_regexp if (dst:="") '"k8s:app.kubernetes.io/name=(?P<dst>[^"]+)"' from flow.destination.labels
+                | extract_regexp if (dst:="") '"k8s:k8s-app=(?P<dst>[^"]+)"' from flow.destination.labels
+                | extract if (dst:="") '"name":"<dst>"' from flow.destination.workloads
+                | format if (dst:="") '<flow.destination.pod_name>' as dst
+                | format '<flow.destination.namespace>/<dst>' as dst
+                | replace_regexp ('^/', '') at src
+                | replace_regexp ('^/', '') at dst
+                # The port filters above work on numbers. A format condition on them does not, so the port joins all three fields.
+                | extract_regexp '^(?P<proto>TCP|UDP|ICMPv4)' from flow.Summary
+                | format '<proto>/<flow.l4.TCP.destination_port><flow.l4.UDP.destination_port><flow.l4.ICMPv4.type>' as port
+                | rename flow.traffic_direction as direction
+                | stats by (direction, src, dst, port) count() as flows
+          - refId: B
+            relativeTimeRange: {from: 3600, to: 0}
+            datasourceUid: __expr__
+            model: {refId: B, type: reduce, expression: A, reducer: last, datasource: {type: __expr__, uid: __expr__}}
+          - refId: C
+            relativeTimeRange: {from: 3600, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              datasource: {type: __expr__, uid: __expr__}
+              conditions:
+                - type: query
+                  evaluator: {type: gt, params: [0]}
