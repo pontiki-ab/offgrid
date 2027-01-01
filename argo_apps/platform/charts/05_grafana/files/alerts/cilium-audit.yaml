@@ -20,7 +20,8 @@ groups:
           summary: 'Cilium would block {{ $labels.src }} to {{ $labels.dst }} on {{ $labels.port }} ({{ $labels.direction }})'
           description: |
             - meaning: Cilium runs in audit mode and logged this flow with verdict AUDIT. The policies drop it once enforcement is on. Nothing is dropped now
-            - flows with IPs, DNS names and pods: this rule's query in cilium-audit.yaml over `_time:24h`, with its last line replaced by `| filter direction:="{{ $labels.direction }}" src:="{{ $labels.src }}" dst:="{{ $labels.dst }}" port:="{{ $labels.port }}" | fields _time, flow.IP.source, flow.IP.destination, flow.destination_names, flow.Summary, flow.source.pod_name, flow.destination.pod_name`
+            - flows with IPs, DNS names and pods: this rule's query in cilium-audit.yaml over `_time:24h`, with its last line replaced by `| filter direction:="{{ $labels.direction }}" src:="{{ $labels.src }}" dst:="{{ $labels.dst }}" port:="{{ $labels.port }}" | fields _time, flow.IP.source, flow.IP.destination, flow.destination_names, flow.Summary, flow.source.pod_name, flow.destination.pod_name, flow.source.labels`
+            - probable false positive, all flows within about 1s of the source pod's start while its policy allows them: the pod started with the init identity, and Cilium loaded its policy about 200 ms after the pod got its real identity. Confirm with `Unable to fetch kubernetes labels` and the pod name in the cilium-agent log of the pod's node. Retries pass. No policy change
             - src and dst: namespace/name from the pod labels `app`, `cnpg.io/cluster`, `app.kubernetes.io/name` or `k8s-app`, or a Cilium entity such as world, remote-node or init
             - the app needs the flow: add the rule to the policy in `templates/networkpolicy.yaml` of the app's chart
             - the flow should stay blocked: add it to the exclusions of this rule's query, with one comment line that says why
