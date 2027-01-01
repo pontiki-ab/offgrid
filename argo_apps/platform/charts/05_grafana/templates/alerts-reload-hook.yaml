@@ -90,7 +90,6 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: reload
-          # renovate: datasource=docker
           image: {{ .Values.alertsReloadHook.image | quote }}
           command: ["/bin/sh", "-c"]
           args:

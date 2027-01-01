@@ -30,8 +30,9 @@ MIN_FREE_LONGHORN_GI=50
 FIO_IMAGE="alpine:3.25" # no maintained multi-arch fio image exists, so the pod runs apk add
 # renovate: datasource=docker
 PERFTEST_IMAGE="pivotalrabbitmq/perf-test:2.26.0" # 2.25.0 is the first release with linux/arm64 images
-MQ_IMAGE="rabbitmq:4.3.4-management-alpine"       # same as the live broker in the 03_rabbitmq values
-MQ_REPLICAS=3                                     # a quorum queue needs a quorum. 1 broker tells nothing about Raft.
+# renovate: datasource=docker
+MQ_IMAGE="rabbitmq:4.4.2-management-alpine" # same as the live broker in the 03_rabbitmq values
+MQ_REPLICAS=3                               # a quorum queue needs a quorum. 1 broker tells nothing about Raft.
 PG_MAJOR="18"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

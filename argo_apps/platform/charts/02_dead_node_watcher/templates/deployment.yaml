@@ -33,7 +33,6 @@ spec:
           type: RuntimeDefault
       containers:
         - name: watcher
-          # renovate: datasource=docker
           image: {{ .Values.image | quote }}
           command: ["/bin/sh", "/scripts/watch.sh"]
           env:

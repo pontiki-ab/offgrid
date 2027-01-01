@@ -48,7 +48,7 @@ jobs:
       - uses: pontiki-ab/gha/.github/actions/helm-chart-checks@1aeee0bb3091da152a7b1701dbeb58cd8b553ced # v2.13.0
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         with:
-          helm-version: v4.3.2 # the same helm as the setup-helm step below
+          helm-version: v4.3.3 # the same helm as the setup-helm step below
           charts: |
             lib/helm/ingress
             lib/helm/nfs-volume

@@ -1,5 +1,6 @@
 # CI fixture with every required value set.
 name: ci-pg
+# renovate: datasource=docker depName=ghcr.io/cloudnative-pg/postgresql
 postgresVersion: "19"
 highAvailability: true
 size: 10Gi
