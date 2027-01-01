@@ -1,6 +1,6 @@
 dependencies:
 - name: longhorn-replica-affinity
   repository: oci://ghcr.io/pontiki-ab/charts
-  version: 0.4.24
-digest: sha256:3f0340053564be5b7bd43f796727d03c83d0c523bd309f0005c4cec29915cdfb
+  version: 0.4.25
+digest: sha256:0726ad5b260b0cd22078efa8d500dd06c912d5b8845eeed11701d858096562a6
 generated: "1970-01-01T00:00:00Z"
