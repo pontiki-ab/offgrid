@@ -42,8 +42,7 @@ spec:
             seccompProfile: { type: RuntimeDefault }
           containers:
             - name: backup
-              # renovate: datasource=docker
-              image: "alpine/k8s:1.36.2"
+              image: {{ .Values.image | quote }}
               command: ["/bin/sh", "-c"]
               args:
                 - |
@@ -51,8 +50,8 @@ spec:
                   # DAY=YYYYMMDD on a one-off Job backs up that day instead of yesterday.
                   day="${DAY:-}"
                   if [ -n "$day" ]; then
-                    start="$(date -u -D %Y%m%d -d "$day" +%s)"
-                    # busybox date guesses on a malformed -d instead of failing, so convert back and compare.
+                    start="$(date -u -d "$day" +%s)"
+                    # GNU date reads some malformed values as another date, so convert back and compare.
                     [ "$(date -u -d "@${start}" +%Y%m%d)" = "$day" ] || { echo "DAY must be YYYYMMDD, got '${day}'"; exit 2; }
                   else
                     now="$(date -u +%s)"
@@ -68,7 +67,8 @@ spec:
                     url="$1"; data="$2"; key="$3"
                     dst="s3://${BUCKET}/${key}"
                     echo "backing up ${url} to ${dst}"
-                    if ( set -o pipefail; curl -sf --max-time 3000 "$url" $data | gzip | aws s3 cp - "$dst" ); then
+                    # The image has no gzip binary. Its python3, which dnf needs, writes the same gzip format.
+                    if ( set -o pipefail; curl -sf --max-time 3000 "$url" $data | python3 -m gzip | aws s3 cp - "$dst" ); then
                       echo "  ok"
                     else
                       echo "  FAILED ${url}"; failed="${failed} ${key}"
