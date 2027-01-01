@@ -1,6 +1,6 @@
 {{/* Argument: the per-host dict. */}}
 {{- define "ingress.referencegrant" -}}
-apiVersion: gateway.networking.k8s.io/v1beta1
+apiVersion: gateway.networking.k8s.io/v1
 kind: ReferenceGrant
 metadata:
   name: gateway-routes-to-{{ include "ingress.hostName" . }}
