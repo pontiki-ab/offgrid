@@ -48,9 +48,14 @@ longhorn:
   preUpgradeChecker:
     jobEnabled: false # a pre-upgrade hook Job can stall an Argo CD sync
   networkPolicies:
-    # 1.12.1 defaults this to true. Its policies block vmagent from longhorn-manager:9500 and leave out the CSI
-    # sidecars, which breaks attach. Fixed in 1.12.2 by longhorn#13740 and #13802. Remove this line then.
-    restrictInternalTraffic: false
+    # The chart's longhorn-manager policy admits only Longhorn pods. vmagent scrapes the metrics on port 9500.
+    metricsScrapeSources:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: monitoring
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/name: vmagent
   metrics:
     serviceMonitor:
       enabled: true
