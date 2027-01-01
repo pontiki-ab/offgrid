@@ -6,7 +6,6 @@ version: 0.1.0 # nothing publishes this chart, so never bump it
 
 dependencies:
   - name: longhorn
-    # Upstream deleted the 1.12.1 tarball, so a cold helm cache cannot build this chart. Longhorn cannot
-    # downgrade, so take 1.12.2 when it ships.
+    # Longhorn cannot downgrade. Never pin a version below the one that runs.
     version: "1.13.1"
     repository: https://charts.longhorn.io
